@@ -37,6 +37,11 @@ describe("parseConfig", () => {
   it("expands ~ in stateFile", () => {
     expect(parseConfig({ allowedUserIds: [OWNER], stateFile: "~/x.json" }).stateFile).toBe(`${process.env.HOME}/x.json`);
   });
+  it("logs to the terminal by default, or to a file rotated at 5 MB with 3 old files", () => {
+    expect(parseConfig({ allowedUserIds: [OWNER] }).log).toEqual({ file: null, maxMegabytes: 5, keep: 3 });
+    expect(parseConfig({ allowedUserIds: [OWNER], log: { file: "~/x.log" } }).log).toEqual({ file: `${process.env.HOME}/x.log`, maxMegabytes: 5, keep: 3 });
+    expect(() => parseConfig({ allowedUserIds: [OWNER], log: { keep: 1.5 } })).toThrow(/log.keep/);
+  });
   it("rejects an unknown method", () => {
     expect(() => parseConfig({ allowedUserIds: [OWNER], orca: { method: "carrier-pigeon" } })).toThrow(/orca.method/);
   });

@@ -1,3 +1,5 @@
+import type { RotatingLogFile } from "./log-file.js";
+
 const secrets = new Set<string>();
 
 /** Register a value (e.g. the bot token) that must never appear in logs. */
@@ -21,8 +23,26 @@ function fmt(args: unknown[]): string {
   );
 }
 
+let file: RotatingLogFile | null = null;
+
+/** Send log lines to this file from now on, instead of stdout and stderr. */
+export function logToFile(target: RotatingLogFile): void {
+  file = target;
+}
+
+function write(level: string, args: unknown[], print: (line: string) => void): void {
+  const line = `${new Date().toISOString()} ${level.padEnd(5)} ${fmt(args)}`;
+  if (!file) return print(line);
+  try {
+    file.write(line);
+  } catch (err) {
+    // A full disk must not stop the bridge.
+    console.error(`${line}\n(cannot write the log file: ${err instanceof Error ? err.message : String(err)})`);
+  }
+}
+
 export const log = {
-  info: (...args: unknown[]) => console.log(`${new Date().toISOString()} INFO  ${fmt(args)}`),
-  warn: (...args: unknown[]) => console.warn(`${new Date().toISOString()} WARN  ${fmt(args)}`),
-  error: (...args: unknown[]) => console.error(`${new Date().toISOString()} ERROR ${fmt(args)}`),
+  info: (...args: unknown[]) => write("INFO", args, console.log),
+  warn: (...args: unknown[]) => write("WARN", args, console.warn),
+  error: (...args: unknown[]) => write("ERROR", args, console.error),
 };

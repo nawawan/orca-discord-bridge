@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { postReply } from "../discord/reply.js";
 import { ConfigError, loadConfig, resolveConfigPath } from "../platform/config.js";
-import { log, registerSecret } from "../platform/log.js";
+import { RotatingLogFile } from "../platform/log-file.js";
+import { log, logToFile, registerSecret } from "../platform/log.js";
 import { getDiscordToken } from "../platform/token.js";
 import { createBridge } from "../server/bridge.js";
 import { CONFIG_FLAG, parseCliArgs, type CliArgs } from "./args.js";
@@ -61,6 +62,9 @@ async function main(): Promise<number> {
 
   if (cmd === "run") {
     const cfg = loadConfig(configPath);
+    if (cfg.log.file !== null) {
+      logToFile(new RotatingLogFile(cfg.log.file, { maxBytes: cfg.log.maxMegabytes * 1024 * 1024, keep: cfg.log.keep }));
+    }
     const token = await getDiscordToken(cfg);
     registerSecret(token);
     const cliPath = fileURLToPath(import.meta.url);

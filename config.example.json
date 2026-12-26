@@ -30,5 +30,10 @@
     "keychainService": "alice-discord-bot-token"
   },
   "reactOnFailure": true,
-  "stateFile": "~/Library/Application Support/orca-discord-bridge/channel-chats.json"
+  "stateFile": "~/Library/Application Support/orca-discord-bridge/channel-chats.json",
+  "log": {
+    "file": null,
+    "maxMegabytes": 5,
+    "keep": 3
+  }
 }

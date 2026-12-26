@@ -130,6 +130,9 @@ Edit `config.json`. The `allowedUserIds` entry in the example (`1234567890123456
 | `token.keychainAccount` / `token.keychainService` | `alice` / `alice-discord-bot-token` | macOS only: Keychain item used when the env var is unset. |
 | `reactOnFailure` | `true` | React ⚠️ when delivery to Orca fails. |
 | `stateFile` | `~/Library/Application Support/orca-discord-bridge/channel-chats.json` | Where the bridge remembers the chats it created per channel. Set it in `config.json` to wherever you like; a relative path is relative to the config file. The default (the same on every OS) is a macOS-style location. |
+| `log.file` | `null` | Log file of the `run` command, rotated by size. `null` = log to stdout and stderr. A relative path is relative to the config file. |
+| `log.maxMegabytes` | `5` | Rotate the log file at this size. |
+| `log.keep` | `3` | How many old log files to keep (`<file>.1` is the newest). |
 
 ### Sending to a dedicated chat
 
@@ -218,8 +221,19 @@ the reply text are not turned into pings (only the author of the replied-to mess
 The bridge is a long-running process. To keep it running in the background, start it at login or restart it after
 a crash, use your OS service manager or a process manager of your choice to run
 `node /path/to/orca-discord-bridge/dist/cli/main.js run --config /path/to/config.json`, with `DISCORD_BOT_TOKEN` in its
-environment if you do not use the macOS Keychain. The project does not ship auto-start scripts. The bridge logs to
-stdout and stderr.
+environment if you do not use the macOS Keychain. The project does not ship auto-start scripts.
+
+By default the bridge logs to stdout and stderr, which suits a service manager that handles logs itself (systemd, for
+example). launchd does not: it appends to `StandardOutPath` forever, and because it holds that file open, the
+bridge cannot rotate it. With launchd, let the bridge write and rotate its own log file:
+
+```json
+"log": { "file": "~/Library/Logs/orca-discord-bridge.log" }
+```
+
+and point `StandardOutPath` and `StandardErrorPath` in your plist at a **different** file, such as
+`~/Library/Logs/orca-discord-bridge.crash.log` (launchd needs the full path, without `~`). That file then only gets
+what Node.js prints itself, such as an uncaught error or a config file that cannot be read.
 
 ## Security notes
 
@@ -245,7 +259,7 @@ stdout and stderr.
 ```sh
 npm ci
 npm run typecheck
-npm test        # vitest: filtering, formatting, routing, orca commands, config, redaction, splitting, CLI arguments
+npm test        # vitest: filtering, formatting, routing, log rotation, orca commands, config, redaction, splitting, CLI arguments
 npm run build
 ```
 
@@ -260,7 +274,7 @@ cli → server → discord / orca / platform → domain
 | `src/domain` | Message types, the forwarding rules, conversation windows, routing, and the text given to the bot. Imports nothing else. |
 | `src/discord` | The Gateway connection, conversion from discord.js types, the typing indicator, and posting replies. |
 | `src/orca` | Running the `orca` CLI, creating chats, and sending messages to them. |
-| `src/platform` | The config file, the token, the state file, and logs. |
+| `src/platform` | The config file, the token, the state file, and logs with rotation. |
 | `src/server` | The long-running bridge that connects the parts above. |
 | `src/cli` | Argument parsing and the `run`, `reply` and `check-config` commands. |
 

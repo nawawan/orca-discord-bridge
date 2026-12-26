@@ -79,6 +79,14 @@ export type BridgeConfig = {
   reactOnFailure: boolean;
   /** JSON file where the bridge remembers the chats it created per channel. */
   stateFile: string;
+  log: {
+    /** Log file of the `run` command, rotated by size. null = log to stdout and stderr. */
+    file: string | null;
+    /** Rotate the log file at this size. */
+    maxMegabytes: number;
+    /** How many rotated files to keep. */
+    keep: number;
+  };
 };
 
 export const DEFAULT_CONFIG: BridgeConfig = {
@@ -103,6 +111,7 @@ export const DEFAULT_CONFIG: BridgeConfig = {
   },
   reactOnFailure: true,
   stateFile: DEFAULT_STATE_FILE,
+  log: { file: null, maxMegabytes: 5, keep: 3 },
 };
 
 const SNOWFLAKE = /^\d{15,22}$/;
@@ -125,6 +134,7 @@ const isBool = (v: unknown) => typeof v === "boolean";
 const isStr = (v: unknown) => typeof v === "string" && v.length > 0;
 const isPosNum = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v > 0;
 const isNonNegNum = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0;
+const isPosInt = (v: unknown) => Number.isInteger(v) && (v as number) > 0;
 const isChatMap = (v: unknown) =>
   isObject(v) && Object.entries(v).every(([k, c]) => (k === DM_KEY || SNOWFLAKE.test(k)) && isStr(c));
 const isSnowflakeList = (v: unknown) => Array.isArray(v) && v.every((x) => typeof x === "string" && SNOWFLAKE.test(x));
@@ -149,6 +159,8 @@ export function parseConfig(raw: unknown): BridgeConfig {
   const listenRaw = isObject(raw.listen) ? raw.listen : {};
   const typingRaw = isObject(raw.typing) ? raw.typing : {};
   const tokenRaw = isObject(raw.token) ? raw.token : {};
+  const logRaw = isObject(raw.log) ? raw.log : {};
+  const logFile = pick(logRaw, "file", d.log.file, (v) => v === null || isStr(v), "log.file");
 
   const cfg: BridgeConfig = {
     orca: {
@@ -181,6 +193,11 @@ export function parseConfig(raw: unknown): BridgeConfig {
     },
     reactOnFailure: pick(raw, "reactOnFailure", d.reactOnFailure, isBool, "reactOnFailure"),
     stateFile: expandHome(pick(raw, "stateFile", d.stateFile, isStr, "stateFile")),
+    log: {
+      file: logFile === null ? null : expandHome(logFile),
+      maxMegabytes: pick(logRaw, "maxMegabytes", d.log.maxMegabytes, isPosNum, "log.maxMegabytes"),
+      keep: pick(logRaw, "keep", d.log.keep, isPosInt, "log.keep"),
+    },
   };
 
   if (cfg.allowedUserIds.length === 0) {
@@ -208,7 +225,8 @@ export function loadConfig(path: string): BridgeConfig {
     throw new ConfigError(`config: ${path} is not valid JSON`);
   }
   const cfg = parseConfig(json);
-  // A relative stateFile is relative to the config file, not to the working directory.
+  // Relative paths are relative to the config file, not to the working directory.
   cfg.stateFile = resolve(dirname(path), cfg.stateFile);
+  if (cfg.log.file !== null) cfg.log.file = resolve(dirname(path), cfg.log.file);
   return cfg;
 }
