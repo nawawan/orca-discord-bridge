@@ -45,6 +45,87 @@ Discord ──(Gateway, outbound WebSocket)──▶ orca-discord-bridge ──(
 - If the `orca` CLI fails, it logs the error and reacts to the Discord message with ⚠️.
 - Messages are delivered to Orca one at a time per channel, in order; different channels do not wait for each other.
 
+## Architecture
+
+### Components
+
+Everything inside the "Your machine" box runs locally. The bridge only opens outbound connections.
+
+```mermaid
+flowchart TB
+  user(["Allowed user"]) <--> discord["Discord<br/>Gateway + REST API"]
+
+  subgraph machine["Your machine"]
+    subgraph runproc["Bridge: run (always on)"]
+      gateway["Gateway connection<br/>src/discord"]
+      core["Filter, queue per channel, choose chat<br/>src/server + src/domain"]
+      sender["orca CLI runner<br/>src/orca"]
+    end
+    reply["Bridge: reply (one-shot)<br/>src/cli + src/discord"]
+    orca["Orca bot chats<br/>one per Discord channel"]
+    config[("config.json")]
+    token[("Token<br/>env var or macOS Keychain")]
+    state[("State files<br/>channel → chat, delivered ids")]
+  end
+
+  discord -->|"messages (WebSocket)"| gateway
+  gateway --> core
+  core --> sender
+  sender -->|"orca agent send"| orca
+  orca -->|"runs with its answer"| reply
+  reply -->|"posts the reply (REST)"| discord
+
+  config -.-> core
+  config -.-> reply
+  token -.-> gateway
+  token -.-> reply
+  core <-.-> state
+```
+
+Solid arrows are the path of a message and its answer; dotted arrows are files and settings. The bridge does not get the
+answer back from the `orca` CLI: the Orca bot posts it to Discord itself, with the `reply` command or its own Discord
+tool. The diagram shows the default `agent` method; the `orchestration` method uses `orca orchestration send` instead.
+
+### One message, step by step
+
+```mermaid
+sequenceDiagram
+  actor U as Allowed user
+  participant D as Discord
+  participant B as Bridge (run)
+  participant O as Orca bot chat
+  participant R as Bridge (reply)
+
+  U->>D: Mentions the bot
+  D->>B: Message (WebSocket)
+  B->>B: Apply the forwarding rules
+  alt Not forwarded
+    B->>B: Log the ids and the reason
+  else Forwarded
+    B->>D: Show the typing indicator
+    B->>B: Wait for this channel's turn, choose the chat
+    opt First message in this channel
+      B->>O: Create a chat
+      B->>B: Save channel → chat
+    end
+    B->>O: orca agent send (text + how to reply)
+    alt Delivery failed
+      B->>D: React with ⚠️
+    else Delivered
+      B->>B: Remember the message as delivered
+      O->>R: Run the reply command with the answer
+      R->>D: Post the reply (REST)
+      D->>U: Show the answer
+      D->>B: The bot's own post arrives
+      B->>B: Stop typing, open the conversation window
+    end
+  end
+```
+
+After an outage, missed messages are read over the REST API and then follow the same path; see
+[Reconnecting and missed messages](#reconnecting-and-missed-messages). How the source is split into layers is under
+[Development](#development).
+
 ## Requirements
 
 - The machine where Orca runs, with the `orca` CLI installed.
