@@ -1,12 +1,23 @@
 import { Client, Events, GatewayIntentBits, Partials, type Message } from "discord.js";
+import { ReconnectBackoff } from "./reconnect.js";
 
 export type GatewayHandlers = {
+  /** The first time the gateway is ready. */
   ready: (self: { id: string; tag: string }) => void;
+  /**
+   * The gateway is connected, the first time (after `ready`) and after every reconnect. `resumed` is true
+   * if Discord continued the old session, in which case it has already sent the messages missed meanwhile.
+   */
+  connected: (resumed: boolean, selfId: string) => void;
   /** Every message the bot can see, including its own. */
   message: (msg: Message, selfId: string) => void;
   error: (err: Error) => void;
-  disconnected: (shardId: number) => void;
-  reconnecting: (shardId: number) => void;
+  /** The connection closed. Also called when an attempt to reconnect fails. */
+  disconnected: () => void;
+  /** A reconnect attempt is starting. */
+  reconnecting: () => void;
+  /** Discord refused the connection for good (for example a bad token); there are no more attempts. */
+  gaveUp: (shardId: number, code: number) => void;
 };
 
 export type Gateway = {
@@ -16,6 +27,7 @@ export type Gateway = {
 
 /** The outbound WebSocket connection to Discord. Nothing is sent or received before `connect`. */
 export function createGateway(on: GatewayHandlers): Gateway {
+  const backoff = new ReconnectBackoff(on.reconnecting);
   const client = new Client({
     intents: [
       GatewayIntentBits.Guilds,
@@ -24,20 +36,44 @@ export function createGateway(on: GatewayHandlers): Gateway {
       GatewayIntentBits.DirectMessages,
     ],
     partials: [Partials.Channel], // required to receive DMs
+    ws: { buildStrategy: (manager) => backoff.buildStrategy(manager) },
   });
-  client.once(Events.ClientReady, (c) => on.ready({ id: c.user.id, tag: c.user.tag }));
+  let closing = false;
+  const connected = (resumed: boolean) => {
+    // Not ready yet: ClientReady follows and reports the first connection.
+    if (!client.isReady()) return;
+    backoff.reset();
+    on.connected(resumed, client.user.id);
+  };
+
+  client.once(Events.ClientReady, (c) => {
+    on.ready({ id: c.user.id, tag: c.user.tag });
+    connected(false);
+  });
+  client.on(Events.ShardReady, () => connected(false));
+  client.on(Events.ShardResume, () => connected(true));
   client.on(Events.MessageCreate, (msg) => {
     const selfId = client.user?.id;
     if (selfId) on.message(msg, selfId);
   });
   client.on(Events.Error, (err) => on.error(err));
-  client.on(Events.ShardDisconnect, (_e, id) => on.disconnected(id));
-  client.on(Events.ShardReconnecting, (id) => on.reconnecting(id));
+  client.on(Events.ShardDisconnect, (event, id) => {
+    on.disconnected();
+    on.gaveUp(id, event.code);
+  });
+  client.on(Events.ShardReconnecting, () => {
+    // Also emitted when we close the connection ourselves.
+    if (!closing) on.disconnected();
+  });
 
   return {
     async connect(token) {
       await client.login(token);
     },
-    close: () => client.destroy(),
+    close() {
+      closing = true;
+      backoff.stop();
+      return client.destroy();
+    },
   };
 }

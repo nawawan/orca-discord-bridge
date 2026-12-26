@@ -4,6 +4,7 @@ import { TypingTracker } from "../discord/typing.js";
 import { ConversationWindows } from "../domain/conversation.js";
 import { shouldForward, skipLogLine } from "../domain/filter.js";
 import { formatForOrca, formatSubject } from "../domain/format.js";
+import { OutageReporter } from "../domain/outage.js";
 import { ChatRouter, routeKey } from "../domain/routing.js";
 import { createChat, resolveDefaultChat } from "../orca/chats.js";
 import { childEnv, runOrca, type Env, type OrcaRunner } from "../orca/runner.js";
@@ -97,12 +98,18 @@ export function createBridge({ cfg, env, replyCommand }: BridgeOptions): Bridge 
     });
   };
 
+  const outage = new OutageReporter();
+  const logLine = (line: string | null) => {
+    if (line) log.info(line);
+  };
   const gateway = createGateway({
     ready: onReady,
+    connected: () => logLine(outage.up(Date.now())),
     message: onMessage,
     error: (err) => log.error("discord client error:", err),
-    disconnected: (id) => log.warn(`gateway shard ${id} disconnected`),
-    reconnecting: (id) => log.info(`gateway shard ${id} reconnecting`),
+    disconnected: () => logLine(outage.down(Date.now())),
+    reconnecting: () => logLine(outage.attempt(Date.now())),
+    gaveUp: (id, code) => log.error(`gateway shard ${id} closed with code ${code}; Discord does not allow reconnecting`),
   });
 
   return {
