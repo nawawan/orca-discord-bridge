@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { ConversationWindows, shouldForward, skipLogLine, type IncomingMessage } from "../src/filter.js";
-import { makeConfig, OWNER, SELF, STRANGER } from "./helpers.js";
+import { ConversationWindows } from "../../src/domain/conversation.js";
+import { shouldForward, skipLogLine, type IncomingMessage } from "../../src/domain/filter.js";
+import { makeConfig, OWNER, SELF, STRANGER } from "../helpers.js";
 
 const base: IncomingMessage = {
   authorId: OWNER,

@@ -190,13 +190,13 @@ channel it serves and that replies go through the reply helper; the Discord mess
 Check it (prints the effective settings, never the token):
 
 ```sh
-node dist/cli.js check-config --config config.json
+node dist/cli/main.js check-config --config config.json
 ```
 
 Run it in the foreground:
 
 ```sh
-node dist/cli.js run --config config.json
+node dist/cli/main.js run --config config.json
 ```
 
 ## Replying from the Orca bot
@@ -206,8 +206,8 @@ otherwise it can use the reply helper, which posts as a Discord reply with the s
 so it works while the bridge is running):
 
 ```sh
-node /path/to/orca-discord-bridge/dist/cli.js reply --config /path/to/config.json <channel_id> <message_id> reply.txt
-echo "hello from alice" | node dist/cli.js reply --config config.json <channel_id> <message_id> -
+node /path/to/orca-discord-bridge/dist/cli/main.js reply --config /path/to/config.json <channel_id> <message_id> reply.txt
+echo "hello from alice" | node dist/cli/main.js reply --config config.json <channel_id> <message_id> -
 ```
 
 Long replies are split into several messages of at most 2000 characters. `@everyone`, role and user mentions in
@@ -217,7 +217,7 @@ the reply text are not turned into pings (only the author of the replied-to mess
 
 The bridge is a long-running process. To keep it running in the background, start it at login or restart it after
 a crash, use your OS service manager or a process manager of your choice to run
-`node /path/to/orca-discord-bridge/dist/cli.js run --config /path/to/config.json`, with `DISCORD_BOT_TOKEN` in its
+`node /path/to/orca-discord-bridge/dist/cli/main.js run --config /path/to/config.json`, with `DISCORD_BOT_TOKEN` in its
 environment if you do not use the macOS Keychain. The project does not ship auto-start scripts. The bridge logs to
 stdout and stderr.
 

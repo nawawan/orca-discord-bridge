@@ -1,5 +1,3 @@
-import { resolve } from "node:path";
-
 /** Everything the Orca bot needs to know about one Discord message. */
 export interface ForwardedMessage {
   authorId: string;
@@ -78,17 +76,4 @@ export function formatForOrca(m: ForwardedMessage, replyCommand: string): string
   lines.push(`  ${replyCommand} ${m.channelId} ${m.messageId} <file>`);
   lines.push("(use - instead of <file> to read the reply from stdin).");
   return lines.join("\n");
-}
-
-/** Shell-quote one argument for display. */
-function shellQuote(s: string): string {
-  return /^[A-Za-z0-9_./:=@-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
-}
-
-/**
- * The reply-helper command prefix shown to the Orca bot. All paths are made absolute so the
- * bot can run it from any working directory.
- */
-export function buildReplyCommand(nodePath: string, cliPath: string, configPath: string): string {
-  return [resolve(nodePath), resolve(cliPath), "reply", "--config", resolve(configPath)].map(shellQuote).join(" ");
 }

@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { runBridge } from "./bridge.js";
-import { ConfigError, loadConfig, resolveConfigPath } from "./config.js";
-import { buildReplyCommand } from "./format.js";
-import { log, registerSecret } from "./log.js";
-import { postReply } from "./reply.js";
-import { getDiscordToken } from "./token.js";
+import { postReply } from "../discord/reply.js";
+import { ConfigError, loadConfig, resolveConfigPath } from "../platform/config.js";
+import { log, registerSecret } from "../platform/log.js";
+import { getDiscordToken } from "../platform/token.js";
+import { createBridge } from "../server/bridge.js";
+import { buildReplyCommand } from "./reply-command.js";
 
 const USAGE = `orca-discord-bridge — unofficial Discord → Orca bot bridge
 
@@ -70,7 +70,14 @@ async function main(): Promise<number> {
     registerSecret(token);
     const cliPath = fileURLToPath(import.meta.url);
     const replyCommand = buildReplyCommand(process.execPath, cliPath, configPath);
-    await runBridge({ cfg, token, replyCommand });
+    const bridge = createBridge({ cfg, env: process.env, replyCommand });
+    const shutdown = (sig: string) => {
+      log.info(`received ${sig}, shutting down`);
+      void bridge.stop().finally(() => process.exit(0));
+    };
+    process.once("SIGINT", () => shutdown("SIGINT"));
+    process.once("SIGTERM", () => shutdown("SIGTERM"));
+    await bridge.start(token);
     return -1; // keep running
   }
 

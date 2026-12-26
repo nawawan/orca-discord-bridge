@@ -1,16 +1,12 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { DM_KEY, type UnmappedPolicy } from "../domain/routing.js";
 
 export const DEFAULT_ORCA_BIN = "/Applications/Orca.app/Contents/Resources/bin/orca";
 
 export type DeliveryMethod = "orchestration" | "agent";
 export type OrcaMessageType = "handoff" | "question";
-/** What to do with a channel that has no chat in orca.channelChats or the state file. */
-export type UnmappedPolicy = "new-chat" | "default";
-
-/** Key in orca.channelChats that matches every DM. */
-export const DM_KEY = "dm";
 
 /** Default location of the channel → chat state file (written by the bridge, not by you). */
 export const DEFAULT_STATE_FILE = join(homedir(), "Library", "Application Support", "orca-discord-bridge", "channel-chats.json");

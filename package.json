@@ -7,7 +7,7 @@
   "private": true,
   "type": "module",
   "bin": {
-    "orca-discord-bridge": "dist/cli.js"
+    "orca-discord-bridge": "dist/cli/main.js"
   },
   "engines": {
     "node": ">=20.11"
@@ -16,7 +16,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "start": "node dist/cli.js run"
+    "start": "node dist/cli/main.js run"
   },
   "dependencies": {
     "discord.js": "^14.28.1"

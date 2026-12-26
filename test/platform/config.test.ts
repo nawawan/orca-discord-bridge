@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ConfigError, parseConfig } from "../src/config.js";
-import { redact, registerSecret } from "../src/log.js";
-import { splitMessage } from "../src/reply.js";
-import { OWNER } from "./helpers.js";
+import { ConfigError, parseConfig } from "../../src/platform/config.js";
+import { OWNER } from "../helpers.js";
 
 describe("parseConfig", () => {
   it("fills defaults", () => {
@@ -44,30 +42,8 @@ describe("parseConfig", () => {
   });
   it("accepts the example config", async () => {
     const { readFileSync } = await import("node:fs");
-    const ex = JSON.parse(readFileSync(new URL("../config.example.json", import.meta.url), "utf8"));
+    const ex = JSON.parse(readFileSync(new URL("../../config.example.json", import.meta.url), "utf8"));
     expect(parseConfig(ex).allowedUserIds).toEqual([OWNER]);
-  });
-});
-
-describe("redact", () => {
-  it("hides registered secrets and token-shaped strings", () => {
-    registerSecret("super-secret-value-123");
-    expect(redact("x super-secret-value-123 y")).toBe("x [REDACTED] y");
-    const fake = `${"A".repeat(26)}.${"B".repeat(6)}.${"C".repeat(38)}`;
-    expect(redact(`token=${fake}`)).toBe("token=[REDACTED]");
-  });
-});
-
-describe("splitMessage", () => {
-  it("keeps short text whole", () => {
-    expect(splitMessage("hello")).toEqual(["hello"]);
-  });
-  it("splits long text into chunks within the limit, on newlines when possible", () => {
-    const text = Array.from({ length: 100 }, (_, i) => `line ${i} ${"x".repeat(40)}`).join("\n");
-    const chunks = splitMessage(text, 2000);
-    expect(chunks.length).toBeGreaterThan(1);
-    for (const c of chunks) expect(c.length).toBeLessThanOrEqual(2000);
-    expect(chunks.join("\n")).toBe(text);
   });
 });
 
