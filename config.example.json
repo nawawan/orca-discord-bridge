@@ -1,0 +1,39 @@
+{
+  "orca": {
+    "bot": "alice",
+    "chat": null,
+    "channelChats": {},
+    "unmappedChannels": "new-chat",
+    "method": "agent",
+    "from": null,
+    "messageType": "handoff",
+    "bin": "/Applications/Orca.app/Contents/Resources/bin/orca",
+    "timeoutSeconds": 60
+  },
+  "allowedUserIds": [
+    "123456789012345678"
+  ],
+  "listen": {
+    "mentions": true,
+    "dms": true,
+    "replies": true,
+    "conversationMinutes": 10,
+    "channels": []
+  },
+  "typing": {
+    "enabled": true,
+    "timeoutSeconds": 180
+  },
+  "token": {
+    "env": "DISCORD_BOT_TOKEN",
+    "keychainAccount": "alice",
+    "keychainService": "alice-discord-bot-token"
+  },
+  "reactOnFailure": true,
+  "stateFile": "~/Library/Application Support/orca-discord-bridge/channel-chats.json",
+  "log": {
+    "file": null,
+    "maxMegabytes": 5,
+    "keep": 3
+  }
+}

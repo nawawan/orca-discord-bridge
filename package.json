@@ -1,0 +1,30 @@
+{
+  "name": "orca-discord-bridge",
+  "version": "0.1.0",
+  "description": "Unofficial bridge that forwards Discord messages to an Orca bot chat. Not affiliated with Orca or Discord.",
+  "license": "MIT",
+  "author": "nawawan",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "orca-discord-bridge": "dist/cli/main.js"
+  },
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "start": "node dist/cli/main.js run"
+  },
+  "dependencies": {
+    "discord.js": "^14.28.1"
+  },
+  "devDependencies": {
+    "@discordjs/ws": "^1.2.3",
+    "@types/node": "^22.20.8",
+    "typescript": "~5.9",
+    "vitest": "^5.1.2"
+  }
+}
