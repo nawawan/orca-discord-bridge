@@ -245,9 +245,26 @@ stdout and stderr.
 ```sh
 npm ci
 npm run typecheck
-npm test        # vitest: message filtering, Orca message formatting, config, redaction, splitting
+npm test        # vitest: filtering, formatting, routing, orca commands, config, redaction, splitting, CLI arguments
 npm run build
 ```
+
+The source is split into layers, with dependencies going one way:
+
+```
+cli → server → discord / orca / platform → domain
+```
+
+| Directory | Holds |
+| --- | --- |
+| `src/domain` | Message types, the forwarding rules, conversation windows, routing, and the text given to the bot. Imports nothing else. |
+| `src/discord` | The Gateway connection, conversion from discord.js types, the typing indicator, and posting replies. |
+| `src/orca` | Running the `orca` CLI, creating chats, and sending messages to them. |
+| `src/platform` | The config file, the token, the state file, and logs. |
+| `src/server` | The long-running bridge that connects the parts above. |
+| `src/cli` | Argument parsing and the `run`, `reply` and `check-config` commands. |
+
+Coding rules are in [AGENTS.md](AGENTS.md).
 
 ## License
 

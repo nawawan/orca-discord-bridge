@@ -1,25 +1,28 @@
 import { spawn } from "node:child_process";
 
-export interface OrcaCommand {
+/** Environment variables by name. */
+export type Env = Record<string, string | undefined>;
+
+export type OrcaCommand = {
   bin: string;
   args: string[];
   /** Written to the child's stdin. */
   stdin: string;
-}
+};
 
-export interface OrcaResult {
+export type OrcaResult = {
   ok: boolean;
   code: number | null;
   stdout: string;
   stderr: string;
-}
+};
 
 /**
  * Environment for the orca child: drop Orca session variables so the send is not
  * attributed to whatever agent session happened to start the bridge, and drop the token.
  */
-export function childEnv(base: NodeJS.ProcessEnv, tokenEnvName: string): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = {};
+export function childEnv(base: Env, tokenEnvName: string): Env {
+  const env: Env = {};
   for (const [k, v] of Object.entries(base)) {
     if (k === tokenEnvName) continue; // the orca CLI never needs the Discord token
     if (/^ORCA_(TERMINAL_HANDLE|AGENT_SESSION_ID|AGENT_SESSION_SPAWN_TOKEN|STRUCTURED_SESSION)$/.test(k)) continue;
@@ -37,7 +40,7 @@ function reportsFailure(stdout: string): boolean {
   }
 }
 
-export function runOrca(cmd: OrcaCommand, env: NodeJS.ProcessEnv, timeoutMs: number): Promise<OrcaResult> {
+export function runOrca(cmd: OrcaCommand, env: Env, timeoutMs: number): Promise<OrcaResult> {
   return new Promise((resolve) => {
     const child = spawn(cmd.bin, cmd.args, { env, stdio: ["pipe", "pipe", "pipe"], timeout: timeoutMs });
     let stdout = "";

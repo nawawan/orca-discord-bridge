@@ -6,27 +6,27 @@ import { shouldForward, skipLogLine } from "../domain/filter.js";
 import { formatForOrca, formatSubject } from "../domain/format.js";
 import { ChatRouter, routeKey } from "../domain/routing.js";
 import { createChat, resolveDefaultChat } from "../orca/chats.js";
-import { childEnv, runOrca, type OrcaRunner } from "../orca/runner.js";
+import { childEnv, runOrca, type Env, type OrcaRunner } from "../orca/runner.js";
 import { sendToChat } from "../orca/send.js";
 import { ChatStore } from "../platform/chat-store.js";
 import type { BridgeConfig } from "../platform/config.js";
 import { log } from "../platform/log.js";
 import { KeyedQueue } from "./keyed-queue.js";
 
-export interface BridgeOptions {
+export type BridgeOptions = {
   cfg: BridgeConfig;
   /** The bridge's own environment; the orca child gets a filtered copy. */
-  env: Record<string, string | undefined>;
+  env: Env;
   /** Command prefix shown to the Orca bot for the reply helper. */
   replyCommand: string;
-}
+};
 
-export interface Bridge {
+export type Bridge = {
   /** Connect to Discord. Messages are forwarded from then on. */
   start(token: string): Promise<void>;
   /** Stop the typing indicators and disconnect. */
   stop(): Promise<void>;
-}
+};
 
 export function createBridge({ cfg, env, replyCommand }: BridgeOptions): Bridge {
   const typing = new TypingTracker(cfg.typing.timeoutSeconds * 1000);
@@ -72,7 +72,7 @@ export function createBridge({ cfg, env, replyCommand }: BridgeOptions): Bridge 
     if (cfg.typing.enabled) typing.start(msg.channel);
 
     const route = toRoute(msg, fwd);
-    void queue.run(routeKey(route), async () => {
+    queue.run(routeKey(route), async () => {
       const fail = async (error: string) => {
         log.error(`delivery to Orca failed for message ${msg.id}: ${error}`);
         typing.stop(msg.channelId);

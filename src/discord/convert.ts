@@ -28,7 +28,7 @@ export function toForwarded(msg: Message, selfId: string): ForwardedMessage {
     guildId: msg.guildId,
     guildName: msg.guild?.name ?? null,
     channelId: msg.channelId,
-    channelName: "name" in ch && typeof ch.name === "string" ? ch.name : null,
+    channelName: ch.isDMBased() ? null : ch.name,
     threadParentId: ch.isThread() ? ch.parentId : null,
     messageId: msg.id,
     url: msg.url,

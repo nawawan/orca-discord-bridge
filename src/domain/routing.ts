@@ -10,7 +10,7 @@ export type RoutingConfig = {
 };
 
 /** Where one Discord message should go, before a chat is chosen. */
-export interface RouteInput {
+export type RouteInput = {
   isDM: boolean;
   /** The message's channel (the thread id inside a thread, the DM channel id for a DM). */
   channelId: string;
@@ -20,7 +20,7 @@ export interface RouteInput {
   channelName: string | null;
   guildName: string | null;
   authorName: string;
-}
+};
 
 /**
  * The key a message is routed (and queued) by: the parent channel inside a thread, else the channel.
@@ -49,11 +49,11 @@ export function chatIntro(r: RouteInput, bot: string): string {
   ].join(" ");
 }
 
-export interface StoredRoute {
+export type StoredRoute = {
   chat: string;
   title: string;
   createdAt: string;
-}
+};
 
 /** Remembers the chat created for each route key. Where it is kept is up to the implementation. */
 export type RouteStore = {
@@ -63,21 +63,21 @@ export type RouteStore = {
 
 export type RouteSource = "config" | "state" | "created" | "default" | "fallback";
 
-export interface ResolvedRoute {
+export type ResolvedRoute = {
   /** Chat id, or null for the default chat. */
   chat: string | null;
   source: RouteSource;
   /** Set when source is "fallback": why the chat could not be created. */
   error?: string;
-}
+};
 
-export interface RouterDeps {
+export type RouterDeps = {
   store: RouteStore;
   /** Create a chat; resolves to its id. */
   createChat: (title: string, intro: string) => Promise<string>;
   now?: () => Date;
   warn?: (msg: string) => void;
-}
+};
 
 /**
  * Chooses the chat for each message. Order: orca.channelChats (thread id, then parent channel id,
@@ -113,7 +113,7 @@ export class ChatRouter {
     if (!pending) {
       pending = this.create(key, r);
       this.inflight.set(key, pending);
-      void pending.then(
+      pending.then(
         () => this.inflight.delete(key),
         () => this.inflight.delete(key),
       );

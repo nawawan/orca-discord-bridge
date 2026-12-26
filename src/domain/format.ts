@@ -1,5 +1,5 @@
 /** Everything the Orca bot needs to know about one Discord message. */
-export interface ForwardedMessage {
+export type ForwardedMessage = {
   authorId: string;
   authorName: string;
   /** null for DMs. */
@@ -16,7 +16,7 @@ export interface ForwardedMessage {
   attachments: { name: string; url: string }[];
   /** ISO timestamp. */
   createdAt: string;
-}
+};
 
 /** Remove the bot's own mention tokens (<@id> / <@!id>) and tidy whitespace. */
 export function stripBotMention(text: string, botId: string): string {

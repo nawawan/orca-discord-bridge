@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { CONFIG_FLAG } from "./args.js";
 
 /** Shell-quote one argument for display. */
 function shellQuote(s: string): string {
@@ -10,5 +11,5 @@ function shellQuote(s: string): string {
  * bot can run it from any working directory.
  */
 export function buildReplyCommand(nodePath: string, cliPath: string, configPath: string): string {
-  return [resolve(nodePath), resolve(cliPath), "reply", "--config", resolve(configPath)].map(shellQuote).join(" ");
+  return [resolve(nodePath), resolve(cliPath), "reply", CONFIG_FLAG, resolve(configPath)].map(shellQuote).join(" ");
 }

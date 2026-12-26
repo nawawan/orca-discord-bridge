@@ -11,12 +11,12 @@ export function buildListChatsCommand(cfg: OrcaConfig): OrcaCommand {
   return { bin: cfg.orca.bin, args: ["bot", "chats", "--bot", cfg.orca.bot, "--json"], stdin: "" };
 }
 
-interface ChatRow {
+type ChatRow = {
   id?: unknown;
   home?: unknown;
   homeOf?: unknown;
   closed?: unknown;
-}
+};
 
 /** Pick the open Home Chat id out of `orca bot chats --json` output. Pure function. */
 export function pickHomeChat(json: string): string | null {
@@ -98,13 +98,13 @@ export function pickRunChat(stdout: string, runId: string): RunState {
   return { state: "pending" };
 }
 
-export interface CreateChatDeps {
+export type CreateChatDeps = {
   run: OrcaRunner;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
   pollMs?: number;
   warn?: (msg: string) => void;
-}
+};
 
 /**
  * Start a new chat on the bot, titled `title`, whose first turn is `intro`. Returns the chat id

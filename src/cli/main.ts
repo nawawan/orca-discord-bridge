@@ -6,39 +6,34 @@ import { ConfigError, loadConfig, resolveConfigPath } from "../platform/config.j
 import { log, registerSecret } from "../platform/log.js";
 import { getDiscordToken } from "../platform/token.js";
 import { createBridge } from "../server/bridge.js";
+import { CONFIG_FLAG, parseCliArgs, type CliArgs } from "./args.js";
 import { buildReplyCommand } from "./reply-command.js";
 
 const USAGE = `orca-discord-bridge — unofficial Discord → Orca bot bridge
 
 Usage:
-  orca-discord-bridge run [--config <path>]
+  orca-discord-bridge run [${CONFIG_FLAG} <path>]
       Connect to Discord and forward accepted messages to the configured Orca bot chat.
-  orca-discord-bridge reply [--config <path>] <channel_id> <message_id> <file|->
+  orca-discord-bridge reply [${CONFIG_FLAG} <path>] <channel_id> <message_id> <file|->
       Post the contents of <file> (or stdin with -) as a reply to a Discord message.
-  orca-discord-bridge check-config [--config <path>]
+  orca-discord-bridge check-config [${CONFIG_FLAG} <path>]
       Validate the config file and print the effective settings (never the token).
 
-Config path: --config, else $ORCA_DISCORD_BRIDGE_CONFIG, else ./config.json.
+Config path: ${CONFIG_FLAG}, else $ORCA_DISCORD_BRIDGE_CONFIG, else ./config.json.
 Token: $DISCORD_BOT_TOKEN (configurable), else the macOS Keychain item named in the config.`;
 
-function parseArgs(argv: string[]): { cmd: string | undefined; config?: string; rest: string[] } {
-  const rest: string[] = [];
-  let config: string | undefined;
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!;
-    if (a === "--config") config = argv[++i];
-    else if (a.startsWith("--config=")) config = a.slice("--config=".length);
-    else rest.push(a);
-  }
-  const [cmd, ...args] = rest;
-  return { cmd, config, rest: args };
-}
-
 async function main(): Promise<number> {
-  const { cmd, config, rest } = parseArgs(process.argv.slice(2));
-  if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") {
+  let args: CliArgs;
+  try {
+    args = parseCliArgs(process.argv.slice(2));
+  } catch (err) {
+    console.error(`${err instanceof Error ? err.message : String(err)}\n\n${USAGE}`);
+    return 2;
+  }
+  const { help, cmd, config, rest } = args;
+  if (help || !cmd) {
     console.log(USAGE);
-    return cmd ? 0 : 1;
+    return help ? 0 : 1;
   }
   const configPath = resolveConfigPath(config);
 
@@ -73,7 +68,7 @@ async function main(): Promise<number> {
     const bridge = createBridge({ cfg, env: process.env, replyCommand });
     const shutdown = (sig: string) => {
       log.info(`received ${sig}, shutting down`);
-      void bridge.stop().finally(() => process.exit(0));
+      bridge.stop().finally(() => process.exit(0));
     };
     process.once("SIGINT", () => shutdown("SIGINT"));
     process.once("SIGTERM", () => shutdown("SIGTERM"));

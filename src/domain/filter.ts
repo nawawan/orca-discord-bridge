@@ -5,7 +5,7 @@ export type FilterConfig = {
 };
 
 /** The parts of a Discord message the filter needs, independent of discord.js. */
-export interface IncomingMessage {
+export type IncomingMessage = {
   authorId: string;
   authorIsBot: boolean;
   /** True for webhook / system messages. */
@@ -20,7 +20,7 @@ export interface IncomingMessage {
   repliesToBot: boolean;
   /** True if a conversation window is open in this channel/thread (see ConversationWindows). */
   inConversation: boolean;
-}
+};
 
 export type FilterDecision =
   | { forward: true; reason: "dm" | "mention" | "reply" | "conversation" | "channel" }

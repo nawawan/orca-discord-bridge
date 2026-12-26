@@ -2,10 +2,10 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { RouteStore, StoredRoute } from "../domain/routing.js";
 
-interface StateFile {
+type StateFile = {
   version: 1;
   channelChats: Record<string, StoredRoute>;
-}
+};
 
 /** The channel → chat ids the bridge created, kept in a JSON file (not in config.json). */
 export class ChatStore implements RouteStore {
@@ -20,7 +20,7 @@ export class ChatStore implements RouteStore {
     try {
       text = readFileSync(path, "utf8");
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") return {};
+      if (err instanceof Error && "code" in err && err.code === "ENOENT") return {};
       throw new Error(`cannot read state file ${path}: ${(err as Error).message}`);
     }
     let json: unknown;

@@ -4,7 +4,7 @@ const TYPING_REFRESH_MS = 8_000; // Discord shows typing for ~10s per call
 
 /** Keeps the typing indicator alive per channel until the bot posts there or the timeout passes. */
 export class TypingTracker {
-  private timers = new Map<string, { interval: NodeJS.Timeout; stop: NodeJS.Timeout }>();
+  private timers = new Map<string, { interval: ReturnType<typeof setInterval>; stop: ReturnType<typeof setTimeout> }>();
 
   constructor(private timeoutMs: number) {}
 
@@ -12,7 +12,7 @@ export class TypingTracker {
     if (!("sendTyping" in channel)) return;
     this.stop(channel.id);
     const send = () => channel.sendTyping().catch(() => this.stop(channel.id));
-    void send();
+    send();
     const interval = setInterval(send, TYPING_REFRESH_MS);
     const stop = setTimeout(() => this.stop(channel.id), this.timeoutMs);
     this.timers.set(channel.id, { interval, stop });

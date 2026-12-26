@@ -11,7 +11,7 @@ export type OrcaMessageType = "handoff" | "question";
 /** Default location of the channel → chat state file (written by the bridge, not by you). */
 export const DEFAULT_STATE_FILE = join(homedir(), "Library", "Application Support", "orca-discord-bridge", "channel-chats.json");
 
-export interface BridgeConfig {
+export type BridgeConfig = {
   orca: {
     /** Orca bot name, e.g. "alice". Used by the "orchestration" method. */
     bot: string;
@@ -79,7 +79,7 @@ export interface BridgeConfig {
   reactOnFailure: boolean;
   /** JSON file where the bridge remembers the chats it created per channel. */
   stateFile: string;
-}
+};
 
 export const DEFAULT_CONFIG: BridgeConfig = {
   orca: {
@@ -153,11 +153,11 @@ export function parseConfig(raw: unknown): BridgeConfig {
   const cfg: BridgeConfig = {
     orca: {
       bot: pick(orcaRaw, "bot", d.orca.bot, (v) => isStr(v) && BOT_NAME.test(v as string), "orca.bot"),
-      chat: pick<string | null>(orcaRaw, "chat", d.orca.chat, (v) => v === null || isStr(v), "orca.chat"),
-      channelChats: { ...pick<Record<string, string>>(orcaRaw, "channelChats", d.orca.channelChats, isChatMap, "orca.channelChats") },
+      chat: pick(orcaRaw, "chat", d.orca.chat, (v) => v === null || isStr(v), "orca.chat"),
+      channelChats: { ...pick(orcaRaw, "channelChats", d.orca.channelChats, isChatMap, "orca.channelChats") },
       unmappedChannels: pick(orcaRaw, "unmappedChannels", d.orca.unmappedChannels, (v) => v === "new-chat" || v === "default", "orca.unmappedChannels"),
       method: pick(orcaRaw, "method", d.orca.method, (v) => v === "orchestration" || v === "agent", "orca.method"),
-      from: pick<string | null>(orcaRaw, "from", d.orca.from, (v) => v === null || isStr(v), "orca.from"),
+      from: pick(orcaRaw, "from", d.orca.from, (v) => v === null || isStr(v), "orca.from"),
       messageType: pick(orcaRaw, "messageType", d.orca.messageType, (v) => v === "handoff" || v === "question", "orca.messageType"),
       bin: pick(orcaRaw, "bin", d.orca.bin, isStr, "orca.bin"),
       timeoutSeconds: pick(orcaRaw, "timeoutSeconds", d.orca.timeoutSeconds, isPosNum, "orca.timeoutSeconds"),
@@ -189,7 +189,7 @@ export function parseConfig(raw: unknown): BridgeConfig {
   return cfg;
 }
 
-/** Resolve which config file to use: --config, then $ORCA_DISCORD_BRIDGE_CONFIG, then ./config.json. */
+/** Resolve which config file to use: the explicit path, then $ORCA_DISCORD_BRIDGE_CONFIG, then ./config.json. */
 export function resolveConfigPath(explicit?: string): string {
   return resolve(explicit ?? process.env.ORCA_DISCORD_BRIDGE_CONFIG ?? "config.json");
 }
