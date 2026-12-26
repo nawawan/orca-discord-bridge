@@ -3,7 +3,8 @@ import type { IncomingMessage } from "../domain/filter.js";
 import { stripBotMention, type ForwardedMessage } from "../domain/format.js";
 import type { RouteInput } from "../domain/routing.js";
 
-export function toIncoming(msg: Message, selfId: string, inConversation: boolean): IncomingMessage {
+/** The filter input, except for the conversation window, which Discord knows nothing about. */
+export function toIncoming(msg: Message, selfId: string): Omit<IncomingMessage, "inConversation"> {
   const ch = msg.channel;
   return {
     authorId: msg.author.id,
@@ -13,7 +14,6 @@ export function toIncoming(msg: Message, selfId: string, inConversation: boolean
     mentionsBot: msg.mentions.users.has(selfId),
     // repliedUser comes from the referenced message's author, so it is set even with the ping off.
     repliesToBot: msg.reference !== null && msg.mentions.repliedUser?.id === selfId,
-    inConversation,
     channelId: msg.channelId,
     parentChannelId: ch.isThread() ? ch.parentId : null,
   };

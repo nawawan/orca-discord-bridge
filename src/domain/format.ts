@@ -16,6 +16,8 @@ export type ForwardedMessage = {
   attachments: { name: string; url: string }[];
   /** ISO timestamp. */
   createdAt: string;
+  /** Set when the message is delivered late: how long after it was sent, e.g. "3 h 5 min". */
+  delayedBy?: string;
 };
 
 /** Remove the bot's own mention tokens (<@id> / <@!id>) and tidy whitespace. */
@@ -31,7 +33,8 @@ export function formatSubject(m: ForwardedMessage): string {
   const where = m.isDM ? "DM" : `#${m.channelName ?? m.channelId}`;
   const preview = m.text.replace(/\s+/g, " ").trim();
   const clipped = preview.length > 60 ? `${preview.slice(0, 57)}...` : preview;
-  return `Discord ${where} from ${m.authorName}: ${clipped || "(no text)"}`;
+  const delayed = m.delayedBy ? " (delayed)" : "";
+  return `Discord ${where} from ${m.authorName}${delayed}: ${clipped || "(no text)"}`;
 }
 
 /**
@@ -56,6 +59,10 @@ export function formatForOrca(m: ForwardedMessage, replyCommand: string): string
   lines.push(`Message ID (reply to this): ${m.messageId}`);
   lines.push(`Link: ${m.url}`);
   lines.push(`Sent: ${m.createdAt}`);
+  if (m.delayedBy) {
+    lines.push(`DELAYED: this message was sent ${m.delayedBy} ago, while the bridge was disconnected from Discord, and is only`);
+    lines.push("reaching you now. You are answering late: say so briefly, and check that the request still makes sense.");
+  }
   lines.push("");
   lines.push("Message text (as written in Discord, between the markers):");
   lines.push("<<<DISCORD_MESSAGE");

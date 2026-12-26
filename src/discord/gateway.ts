@@ -1,4 +1,5 @@
 import { Client, Events, GatewayIntentBits, Partials, type Message } from "discord.js";
+import { fetchHistory, type History, type HistoryRequest } from "./history.js";
 import { ReconnectBackoff } from "./reconnect.js";
 
 export type GatewayHandlers = {
@@ -23,6 +24,12 @@ export type GatewayHandlers = {
 export type Gateway = {
   connect(token: string): Promise<void>;
   close(): Promise<void>;
+  /**
+   * The last time (ms since the epoch) the connection is known to have worked: when it became ready, or
+   * when Discord last answered a heartbeat. A dead network is noticed only a while after this.
+   */
+  lastAliveAt(): number;
+  history(req: HistoryRequest): Promise<History>;
 };
 
 /** The outbound WebSocket connection to Discord. Nothing is sent or received before `connect`. */
@@ -38,10 +45,12 @@ export function createGateway(on: GatewayHandlers): Gateway {
     partials: [Partials.Channel], // required to receive DMs
     ws: { buildStrategy: (manager) => backoff.buildStrategy(manager) },
   });
+  let connectedAt = 0;
   let closing = false;
   const connected = (resumed: boolean) => {
     // Not ready yet: ClientReady follows and reports the first connection.
     if (!client.isReady()) return;
+    connectedAt = Date.now();
     backoff.reset();
     on.connected(resumed, client.user.id);
   };
@@ -75,5 +84,7 @@ export function createGateway(on: GatewayHandlers): Gateway {
       backoff.stop();
       return client.destroy();
     },
+    lastAliveAt: () => Math.max(connectedAt, ...client.ws.shards.map((s) => s.lastPingTimestamp)),
+    history: (req) => fetchHistory(client, req),
   };
 }

@@ -1,6 +1,6 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { readFileSync } from "node:fs";
 import type { RouteStore, StoredRoute } from "../domain/routing.js";
+import { writeJsonFile } from "./json-file.js";
 
 type StateFile = {
   version: 1;
@@ -46,13 +46,10 @@ export class ChatStore implements RouteStore {
     return this.routes;
   }
 
-  /** Remember a route and write the file atomically (temp file + rename), readable only by you. */
+  /** Remember a route and save the file. */
   set(key: string, route: StoredRoute): void {
     this.routes = { ...this.routes, [key]: route };
     const data: StateFile = { version: 1, channelChats: this.routes };
-    mkdirSync(dirname(this.path), { recursive: true });
-    const tmp = `${this.path}.${process.pid}.tmp`;
-    writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n", { mode: 0o600 });
-    renameSync(tmp, this.path);
+    writeJsonFile(this.path, data);
   }
 }

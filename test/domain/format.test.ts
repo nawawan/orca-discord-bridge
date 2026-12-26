@@ -56,6 +56,14 @@ describe("formatForOrca", () => {
     expect(d).not.toContain("Guild:");
   });
 
+  it("marks a late message, with its original send time", () => {
+    const late = { ...guildMsg, delayedBy: "3 h 5 min" };
+    const text = formatForOrca(late, REPLY);
+    expect(text).toContain("Sent: 2026-12-13T05:00:00.000Z\nDELAYED: this message was sent 3 h 5 min ago");
+    expect(formatSubject(late)).toContain("from tester (delayed):");
+    expect(body).not.toContain("DELAYED");
+  });
+
   it("lists attachments", () => {
     const a = formatForOrca({ ...guildMsg, attachments: [{ name: "a.png", url: "https://cdn.example/a.png" }] }, REPLY);
     expect(a).toContain("- a.png: https://cdn.example/a.png");

@@ -40,6 +40,8 @@ Discord ──(Gateway, outbound WebSocket)──▶ orca-discord-bridge ──(
   reply-helper command to use.
 - Shows Discord's typing indicator in that channel until the bot's reply appears there (or `typing.timeoutSeconds`
   passes).
+- After the connection to Discord was lost, or the bridge was not running, it **catches up** on the messages it
+  missed. See [Reconnecting and missed messages](#reconnecting-and-missed-messages).
 - If the `orca` CLI fails, it logs the error and reacts to the Discord message with ⚠️.
 - Messages are delivered to Orca one at a time per channel, in order; different channels do not wait for each other.
 
@@ -216,6 +218,30 @@ echo "hello from alice" | node dist/cli/main.js reply --config config.json <chan
 Long replies are split into several messages of at most 2000 characters. `@everyone`, role and user mentions in
 the reply text are not turned into pings (only the author of the replied-to message is notified).
 
+## Reconnecting and missed messages
+
+When the connection drops, the bridge reconnects with exponential backoff: about 1 second before the first attempt,
+doubling up to about 60 seconds, with random jitter. It starts over after a successful connection. The log shows the
+start of an outage, a summary every 10 minutes and the recovery, not every attempt. If Discord cannot be reached when the
+bridge *starts*, it exits with an error and leaves the restart to your service manager.
+
+Discord replays missed messages only if it can resume the old session, which a longer outage prevents. So when a new
+session starts, the bridge reads the recent history over the REST API and delivers what it would have forwarded:
+
+- It looks in every server channel and active thread the bot can see, in the configured and remembered channels, and
+  in the DMs of the users in `allowedUserIds`. Channels without new messages cost no request.
+- The same rules apply as for live messages (allowlist, mentions, replies, DMs, conversation window).
+- Messages are handed over in the order they were sent, marked as delayed and with the original send time.
+- It goes back at most 24 hours, delivers at most the newest 50 messages per channel, and checks at most the newest
+  500 or so per channel. The log says what was checked, delivered and left out.
+- Gaps of less than 5 seconds are ignored.
+- Mentions in a thread that was archived again before the bridge came back are found only if that thread is itself in
+  `orca.channelChats` or `listen.channels`.
+
+The time of the last working connection and the ids of the last 1000 delivered messages (so that nothing is delivered
+twice) are kept in `gateway-state.json`, next to `stateFile`. It holds no message text. On the very first start there
+is no such time, so nothing is caught up on.
+
 ## Keeping it running
 
 The bridge is a long-running process. To keep it running in the background, start it at login or restart it after
@@ -250,7 +276,7 @@ what Node.js prints itself, such as an uncaught error or a config file that cann
   CLI runs, another local user could see it with `ps`. On a single-user machine this is usually fine; the
   `orchestration` method passes the body on stdin instead.
 - **Logs** contain message, channel and user IDs, not message text. Every message the bridge sees but does not
-  forward is logged at INFO with its id and the reason (`self`, `bot`, `system`, `not-allowed`, `not-addressed`).
+  forward is logged at INFO with its id and the reason (`self`, `bot`, `system`, `not-allowed`, `not-addressed`, `already delivered`).
 - **Orca identity.** Orca session variables (`ORCA_TERMINAL_HANDLE`, `ORCA_AGENT_SESSION_ID`, …) are removed from
   the `orca` child's environment, so a bridge started from inside an Orca agent terminal does not send as that agent.
 
@@ -259,7 +285,7 @@ what Node.js prints itself, such as an uncaught error or a config file that cann
 ```sh
 npm ci
 npm run typecheck
-npm test        # vitest: filtering, formatting, routing, log rotation, orca commands, config, redaction, splitting, CLI arguments
+npm test        # vitest: filtering, formatting, routing, catch-up, reconnect backoff, log rotation, orca commands, config, redaction, splitting, CLI arguments
 npm run build
 ```
 
@@ -271,11 +297,11 @@ cli → server → discord / orca / platform → domain
 
 | Directory | Holds |
 | --- | --- |
-| `src/domain` | Message types, the forwarding rules, conversation windows, routing, and the text given to the bot. Imports nothing else. |
-| `src/discord` | The Gateway connection, conversion from discord.js types, the typing indicator, and posting replies. |
+| `src/domain` | Message types, the forwarding rules, conversation windows, routing, the choice of missed messages, the backoff schedule, and the text given to the bot. Imports nothing else. |
+| `src/discord` | The Gateway connection and its reconnect backoff, reading message history, conversion from discord.js types, the typing indicator, and posting replies. |
 | `src/orca` | Running the `orca` CLI, creating chats, and sending messages to them. |
-| `src/platform` | The config file, the token, the state file, and logs with rotation. |
-| `src/server` | The long-running bridge that connects the parts above. |
+| `src/platform` | The config file, the token, the state files, and logs with rotation. |
+| `src/server` | The long-running bridge that connects the parts above, and the catch-up after a reconnect. |
 | `src/cli` | Argument parsing and the `run`, `reply` and `check-config` commands. |
 
 Coding rules are in [AGENTS.md](AGENTS.md).

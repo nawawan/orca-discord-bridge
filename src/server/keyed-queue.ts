@@ -17,6 +17,11 @@ export class KeyedQueue {
     return result;
   }
 
+  /** Resolves when every task queued so far has finished. */
+  async idle(): Promise<void> {
+    await Promise.all(this.tails.values());
+  }
+
   get size(): number {
     return this.tails.size;
   }
