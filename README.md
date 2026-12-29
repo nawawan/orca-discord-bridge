@@ -118,6 +118,9 @@ sequenceDiagram
       D->>U: Show the answer
       D->>B: The bot's own post arrives
       B->>B: Stop typing, open the conversation window
+      opt The turn failed (orca agent wait)
+        B->>D: Reply with a failure notice (REST)
+      end
     end
   end
 ```
@@ -125,6 +128,18 @@ sequenceDiagram
 After an outage, missed messages are read over the REST API and then follow the same path; see
 [Reconnecting and missed messages](#reconnecting-and-missed-messages). How the source is split into layers is under
 [Development](#development).
+
+### When a turn fails
+
+A turn can end without an answer, for example when a model safeguard refuses the message or the API returns an error.
+The bridge follows each message it delivers with `orca agent wait` and, if the turn failed, was stopped, or is stuck at
+a safeguard question in Orca, replies to the Discord message with one short notice (in Japanese) that names the likely
+reason: safeguard, API error or timeout, stopped, or none if it cannot tell. The error text itself is not posted.
+
+- A turn that ends successfully never causes a notice. A turn that fails after the bot already posted something does.
+- Only the `agent` method is covered; `orchestration` gives no request id to follow.
+- Messages delivered before a restart of the bridge are no longer followed.
+- Set `notifyOnTurnFailure` to `false` to turn this off.
 
 ## Requirements
 
@@ -212,6 +227,7 @@ Edit `config.json`. The `allowedUserIds` entry in the example (`1234567890123456
 | `token.env` | `"DISCORD_BOT_TOKEN"` | Env var checked first. |
 | `token.keychainAccount` / `token.keychainService` | `alice` / `alice-discord-bot-token` | macOS only: Keychain item used when the env var is unset. |
 | `reactOnFailure` | `true` | React ⚠️ when delivery to Orca fails. |
+| `notifyOnTurnFailure` | `true` | Reply with a short notice when Orca took the message but could not finish answering it. See [When a turn fails](#when-a-turn-fails). |
 | `stateFile` | `~/Library/Application Support/orca-discord-bridge/channel-chats.json` | Where the bridge remembers the chats it created per channel. Set it in `config.json` to wherever you like; a relative path is relative to the config file. The default (the same on every OS) is a macOS-style location. |
 | `log.file` | `null` | Log file of the `run` command, rotated by size. `null` = log to stdout and stderr. A relative path is relative to the config file. |
 | `log.maxMegabytes` | `5` | Rotate the log file at this size. |

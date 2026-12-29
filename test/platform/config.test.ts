@@ -34,6 +34,11 @@ describe("parseConfig", () => {
     expect(() => parseConfig({ allowedUserIds: [OWNER], orca: { channelChats: { dm: "" } } })).toThrow(/channelChats/);
     expect(() => parseConfig({ allowedUserIds: [OWNER], orca: { unmappedChannels: "ignore" } })).toThrow(/unmappedChannels/);
   });
+  it("notifies about failed turns unless turned off", () => {
+    expect(parseConfig({ allowedUserIds: [OWNER] }).notifyOnTurnFailure).toBe(true);
+    expect(parseConfig({ allowedUserIds: [OWNER], notifyOnTurnFailure: false }).notifyOnTurnFailure).toBe(false);
+    expect(() => parseConfig({ allowedUserIds: [OWNER], notifyOnTurnFailure: "no" })).toThrow(/notifyOnTurnFailure/);
+  });
   it("expands ~ in stateFile", () => {
     expect(parseConfig({ allowedUserIds: [OWNER], stateFile: "~/x.json" }).stateFile).toBe(`${process.env.HOME}/x.json`);
   });

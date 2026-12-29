@@ -77,6 +77,8 @@ export type BridgeConfig = {
   };
   /** If true, react with ⚠️ on the Discord message when delivery to Orca fails. */
   reactOnFailure: boolean;
+  /** If true, reply with a short notice when Orca took the message but its turn failed ("agent" method only). */
+  notifyOnTurnFailure: boolean;
   /** JSON file where the bridge remembers the chats it created per channel. */
   stateFile: string;
   log: {
@@ -110,6 +112,7 @@ export const DEFAULT_CONFIG: BridgeConfig = {
     keychainService: "alice-discord-bot-token",
   },
   reactOnFailure: true,
+  notifyOnTurnFailure: true,
   stateFile: DEFAULT_STATE_FILE,
   log: { file: null, maxMegabytes: 5, keep: 3 },
 };
@@ -192,6 +195,7 @@ export function parseConfig(raw: unknown): BridgeConfig {
       keychainService: pick(tokenRaw, "keychainService", d.token.keychainService, isStr, "token.keychainService"),
     },
     reactOnFailure: pick(raw, "reactOnFailure", d.reactOnFailure, isBool, "reactOnFailure"),
+    notifyOnTurnFailure: pick(raw, "notifyOnTurnFailure", d.notifyOnTurnFailure, isBool, "notifyOnTurnFailure"),
     stateFile: expandHome(pick(raw, "stateFile", d.stateFile, isStr, "stateFile")),
     log: {
       file: logFile === null ? null : expandHome(logFile),
