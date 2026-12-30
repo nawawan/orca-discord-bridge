@@ -59,7 +59,7 @@ describe("createChat", () => {
   it("creates, waits for the chat id, renames, and removes the automation", async () => {
     const { run, calls } = fakeOrca([
       ok({ runs: [{ id: "run-1", status: "pending", chatSessionId: null }] }),
-      ok({ runs: [{ id: "run-1", status: "running", chatSessionId: "f7cf0c05" }] }),
+      ok({ runs: [{ id: "run-1", status: "dispatched", chatSessionId: "f7cf0c05" }] }),
     ]);
     const chat = await createChat(cfg, "Discord #dev", "intro", { run, sleep: async () => {} });
     expect(chat).toBe("chat:f7cf0c05");
@@ -112,7 +112,7 @@ describe("createChat", () => {
 
   it("a rename failure only warns", async () => {
     const warnings: string[] = [];
-    const { run } = fakeOrca([ok({ runs: [{ id: "run-1", status: "running", chatSessionId: "abc" }] })], {
+    const { run } = fakeOrca([ok({ runs: [{ id: "run-1", status: "dispatched", chatSessionId: "abc" }] })], {
       "chat rename": { ok: false, code: 1, stdout: "", stderr: "denied" },
     });
     expect(await createChat(cfg, "t", "i", { run, warn: (m) => warnings.push(m) })).toBe("chat:abc");
