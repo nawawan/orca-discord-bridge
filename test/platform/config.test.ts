@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { ConfigError, parseConfig } from "../../src/platform/config.js";
+import { ConfigError, parseConfig, type ConfigFile } from "../../src/platform/config.js";
 import { OWNER } from "../helpers.js";
+
+/** A config file whose values do not fit the type, as a person could write it. */
+const wrongFile = (json: string) => JSON.parse(json) as ConfigFile;
 
 describe("parseConfig", () => {
   it("fills defaults", () => {
@@ -16,7 +19,7 @@ describe("parseConfig", () => {
     expect(() => parseConfig({ allowedUserIds: ["tester"] })).toThrow(/allowedUserIds/);
   });
   it("refuses a token stored in the config", () => {
-    expect(() => parseConfig({ allowedUserIds: [OWNER], token: { value: "abc" } })).toThrow(/never be stored/);
+    expect(() => parseConfig(wrongFile(`{"allowedUserIds":["${OWNER}"],"token":{"value":"abc"}}`))).toThrow(/never be stored/);
   });
   it("defaults to the agent method (works outside an Orca terminal)", () => {
     expect(parseConfig({ allowedUserIds: [OWNER] }).orca.method).toBe("agent");
@@ -32,7 +35,7 @@ describe("parseConfig", () => {
     expect(parseConfig({ allowedUserIds: [OWNER], orca: { channelChats: routes } }).orca.channelChats).toEqual(routes);
     expect(() => parseConfig({ allowedUserIds: [OWNER], orca: { channelChats: { general: "chat:abc" } } })).toThrow(/channelChats/);
     expect(() => parseConfig({ allowedUserIds: [OWNER], orca: { channelChats: { dm: "" } } })).toThrow(/channelChats/);
-    expect(() => parseConfig({ allowedUserIds: [OWNER], orca: { unmappedChannels: "ignore" } })).toThrow(/unmappedChannels/);
+    expect(() => parseConfig(wrongFile(`{"allowedUserIds":["${OWNER}"],"orca":{"unmappedChannels":"ignore"}}`))).toThrow(/unmappedChannels/);
   });
   it("expands ~ in stateFile", () => {
     expect(parseConfig({ allowedUserIds: [OWNER], stateFile: "~/x.json" }).stateFile).toBe(`${process.env.HOME}/x.json`);
@@ -43,11 +46,11 @@ describe("parseConfig", () => {
     expect(() => parseConfig({ allowedUserIds: [OWNER], log: { keep: 1.5 } })).toThrow(/log.keep/);
   });
   it("rejects an unknown method", () => {
-    expect(() => parseConfig({ allowedUserIds: [OWNER], orca: { method: "carrier-pigeon" } })).toThrow(/orca.method/);
+    expect(() => parseConfig(wrongFile(`{"allowedUserIds":["${OWNER}"],"orca":{"method":"carrier-pigeon"}}`))).toThrow(/orca.method/);
   });
   it("accepts the example config", async () => {
     const { readFileSync } = await import("node:fs");
-    const ex = JSON.parse(readFileSync(new URL("../../config.example.json", import.meta.url), "utf8"));
+    const ex = JSON.parse(readFileSync(new URL("../../config.example.json", import.meta.url), "utf8")) as ConfigFile;
     expect(parseConfig(ex).allowedUserIds).toEqual([OWNER]);
   });
 });

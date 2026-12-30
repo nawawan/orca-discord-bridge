@@ -15,7 +15,9 @@ export function redact(text: string): string {
   return out.replace(/[A-Za-z0-9_-]{23,28}\.[A-Za-z0-9_-]{6,7}\.[A-Za-z0-9_-]{27,40}/g, "[REDACTED]");
 }
 
-function fmt(args: unknown[]): string {
+type LogArg = string | Error;
+
+function fmt(args: LogArg[]): string {
   return redact(
     args
       .map((a) => (a instanceof Error ? `${a.name}: ${a.message}` : typeof a === "string" ? a : JSON.stringify(a)))
@@ -30,7 +32,7 @@ export function logToFile(target: RotatingLogFile): void {
   file = target;
 }
 
-function write(level: string, args: unknown[], print: (line: string) => void): void {
+function write(level: string, args: LogArg[], print: (line: string) => void): void {
   const line = `${new Date().toISOString()} ${level.padEnd(5)} ${fmt(args)}`;
   if (!file) return print(line);
   try {
@@ -42,7 +44,7 @@ function write(level: string, args: unknown[], print: (line: string) => void): v
 }
 
 export const log = {
-  info: (...args: unknown[]) => write("INFO", args, console.log),
-  warn: (...args: unknown[]) => write("WARN", args, console.warn),
-  error: (...args: unknown[]) => write("ERROR", args, console.error),
+  info: (...args: LogArg[]) => write("INFO", args, console.log),
+  warn: (...args: LogArg[]) => write("WARN", args, console.warn),
+  error: (...args: LogArg[]) => write("ERROR", args, console.error),
 };
