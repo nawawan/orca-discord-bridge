@@ -39,7 +39,7 @@ export type AutomationRunRow = {
 };
 
 /** The `result` of a command's output, or null if there is none. */
-function parseResult<R extends OrcaResponse<object>>(stdout: string): R["result"] | null {
+export function parseResult<R extends OrcaResponse<object>>(stdout: string): R["result"] | null {
   try {
     const j = JSON.parse(stdout) as R | null;
     return j && typeof j.result === "object" && j.result !== null ? j.result : null;

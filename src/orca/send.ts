@@ -1,6 +1,7 @@
 import { bareChatId } from "./chats.js";
 import type { OrcaConfig } from "./config.js";
 import { describeFailure, type OrcaCommand, type OrcaRunner } from "./runner.js";
+import { pickRequestId } from "./turn.js";
 
 /** Build the orca CLI invocation that delivers one message. Pure function. */
 export function buildOrcaCommand(cfg: OrcaConfig, chatId: string | null, subject: string, body: string): OrcaCommand {
@@ -19,14 +20,18 @@ export function buildOrcaCommand(cfg: OrcaConfig, chatId: string | null, subject
   return { bin: o.bin, args, stdin: body };
 }
 
-/** Send one message to a chat (null = the orchestration method's Home Chat). */
+/**
+ * Send one message to a chat (null = the orchestration method's Home Chat). `requestId` is what
+ * followTurn needs; the orchestration method has none.
+ */
 export async function sendToChat(
   cfg: OrcaConfig,
   run: OrcaRunner,
   chatId: string | null,
   subject: string,
   body: string,
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true; requestId: string | null } | { ok: false; error: string }> {
   const res = await run(buildOrcaCommand(cfg, chatId, subject, body), cfg.orca.timeoutSeconds * 1000);
-  return res.ok ? { ok: true } : { ok: false, error: describeFailure(res) };
+  if (!res.ok) return { ok: false, error: describeFailure(res) };
+  return { ok: true, requestId: cfg.orca.method === "agent" ? pickRequestId(res.stdout) : null };
 }
