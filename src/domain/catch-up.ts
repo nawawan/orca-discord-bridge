@@ -35,6 +35,8 @@ export type CatchUpSelection<T> = {
   /** To deliver, oldest first. */
   selected: { message: T; reason: FilterDecision["reason"] }[];
   alreadyDelivered: number;
+  /** Failed before; a catch-up does not send them again. */
+  alreadyFailed: number;
   /** Older messages left out because their channel had more than the cap. */
   overCap: number;
 };
@@ -49,11 +51,13 @@ export function selectMissed<T extends HistoryMessage>(
   cfg: FilterConfig,
   selfId: string,
   isDelivered: (id: string) => boolean,
+  hasFailed: (id: string) => boolean,
   maxPerChannel: number = CATCH_UP_MAX_PER_CHANNEL,
 ): CatchUpSelection<T> {
   const windows = new ConversationWindows(cfg.listen.conversationMinutes);
   const wanted: CatchUpSelection<T>["selected"] = [];
   let alreadyDelivered = 0;
+  let alreadyFailed = 0;
 
   // The history of a channel can hold a message twice if it was fetched twice.
   const unique = [...new Map(history.map((m) => [m.id, m])).values()];
@@ -69,6 +73,7 @@ export function selectMissed<T extends HistoryMessage>(
     if (!incoming.isDM) windows.open(incoming.channelId, createdAt);
     if (createdAt < gap.from || createdAt > gap.to) continue;
     if (isDelivered(message.id)) alreadyDelivered += 1;
+    else if (hasFailed(message.id)) alreadyFailed += 1;
     else wanted.push({ message, reason: decision.reason });
   }
 
@@ -78,7 +83,7 @@ export function selectMissed<T extends HistoryMessage>(
     perChannel.set(message.incoming.channelId, count);
     return count <= maxPerChannel;
   });
-  return { selected: newestFirst.reverse(), alreadyDelivered, overCap: wanted.length - newestFirst.length };
+  return { selected: newestFirst.reverse(), alreadyDelivered, alreadyFailed, overCap: wanted.length - newestFirst.length };
 }
 
 /** Discord ids are numbers that grow with time. */

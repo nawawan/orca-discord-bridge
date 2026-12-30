@@ -131,12 +131,19 @@ export class CatchUp {
       incoming: toIncoming(msg, selfId),
       msg,
     }));
-    const { selected, alreadyDelivered, overCap } = selectMissed(candidates, gap, cfg, selfId, (id) => ledger.has(id));
+    const { selected, alreadyDelivered, alreadyFailed, overCap } = selectMissed(
+      candidates,
+      gap,
+      cfg,
+      selfId,
+      (id) => ledger.has(id),
+      (id) => ledger.hasFailed(id),
+    );
     for (const warning of history.warnings) log.warn(`catch-up: ${warning}`);
     log.info(
       `catch-up: messages from ${new Date(gap.from).toISOString()} to ${new Date(gap.to).toISOString()}` +
         ` (${formatDuration(gap.to - gap.from)}): checked ${candidates.length} in ${history.channels} channel(s), ` +
-        `delivering ${selected.length}, already delivered ${alreadyDelivered}, left out over the per-channel cap ${overCap}`,
+        `delivering ${selected.length}, already delivered ${alreadyDelivered}, already failed ${alreadyFailed}, left out over the per-channel cap ${overCap}`,
     );
     const deliveries = selected.map(({ message, reason }) => this.deps.deliverMissed(message.msg, selfId, reason));
     this.releaseHeld();

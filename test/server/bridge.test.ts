@@ -67,6 +67,15 @@ function mention(id: string, isBroken: boolean) {
   return { msg, sendTyping, react };
 }
 
+/** A bridge that was last connected an hour ago, so that it catches up when it connects. */
+function bridgeAfterOutage() {
+  const dir = mkdtempSync(join(tmpdir(), "odb-"));
+  const lastConnectedAt = new Date(Date.now() - 3_600_000).toISOString();
+  writeFileSync(join(dir, "gateway-state.json"), JSON.stringify({ version: 1, lastConnectedAt, deliveredIds: [] }));
+  const cfg = makeConfig({ stateFile: join(dir, "channel-chats.json"), orca: { channelChats: { [CHANNEL]: "chat-1" } } });
+  return createBridge({ cfg, env: {}, replyCommand: "reply" });
+}
+
 describe("createBridge", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -105,11 +114,7 @@ describe("createBridge", () => {
     const broken = mention("900000000000000001", true);
     const good = mention("900000000000000002", false);
     discord.history.mockResolvedValue({ messages: [broken.msg, good.msg], channels: 1, warnings: [], errors: [] });
-    const dir = mkdtempSync(join(tmpdir(), "odb-"));
-    const lastConnectedAt = new Date(Date.now() - 3_600_000).toISOString();
-    writeFileSync(join(dir, "gateway-state.json"), JSON.stringify({ version: 1, lastConnectedAt, deliveredIds: [] }));
-    const cfg = makeConfig({ stateFile: join(dir, "channel-chats.json"), orca: { channelChats: { [CHANNEL]: "chat-1" } } });
-    const bridge = createBridge({ cfg, env: {}, replyCommand: "reply" });
+    const bridge = bridgeAfterOutage();
 
     discord.handlers?.connected(false, SELF);
     await vi.advanceTimersByTimeAsync(10 * 60_000); // longer than every history retry
@@ -124,6 +129,34 @@ describe("createBridge", () => {
     discord.handlers?.message(broken.msg, SELF);
     await vi.advanceTimersByTimeAsync(0);
     expect(broken.sendTyping).toHaveBeenCalledTimes(2); // the claim was released
+    await bridge.stop();
+  });
+
+  it.each([
+    { name: "a history retry", isConnectionLost: false },
+    { name: "a connection lost during the catch-up", isConnectionLost: true },
+  ])("does not send a failed message again after $name", async ({ isConnectionLost }) => {
+    vi.spyOn(log, "error").mockImplementation(() => {});
+    vi.spyOn(log, "warn").mockImplementation(() => {});
+    const broken = mention("900000000000000001", true);
+    const timedOut = mention("900000000000000002", false);
+    const found = { messages: [broken.msg, timedOut.msg], channels: 1, warnings: [], errors: [] };
+    discord.history.mockResolvedValue(found).mockResolvedValueOnce({ ...found, errors: ["channel 5: timeout"] });
+    orca.run.mockResolvedValueOnce({ ok: false, code: null, stdout: "", stderr: "timeout" });
+    const bridge = bridgeAfterOutage();
+
+    discord.handlers?.connected(false, SELF);
+    await vi.advanceTimersByTimeAsync(10_000); // both have failed; the history retry is still to come
+    if (isConnectionLost) {
+      discord.handlers?.disconnected();
+      discord.handlers?.connected(false, SELF);
+    }
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(discord.history).toHaveBeenCalledTimes(2);
+    expect(orca.run).toHaveBeenCalledTimes(1);
+    expect(broken.react).toHaveBeenCalledTimes(1);
+    expect(timedOut.react).toHaveBeenCalledTimes(1);
+    expect(log.info).toHaveBeenCalledWith(expect.stringContaining("delivering 0, already delivered 0, already failed 2,"));
     await bridge.stop();
   });
 });

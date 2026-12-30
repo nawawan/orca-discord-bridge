@@ -15,7 +15,15 @@ describe("DeliveryLedger", () => {
     l.claim("1", 10);
     l.release("1");
     expect(l.ids()).toEqual([]);
+    expect(l.hasFailed("1")).toBe(true);
     expect(l.claim("1", 10)).toBe(true);
+    l.confirm("1");
+    expect(l.hasFailed("1")).toBe(false);
+  });
+  it("remembers only the newest failures", () => {
+    const l = new DeliveryLedger([], 2);
+    for (const id of ["1", "2", "3"]) l.release(id);
+    expect(["1", "2", "3"].filter((id) => l.hasFailed(id))).toEqual(["2", "3"]);
   });
   it("keeps only the newest ids", () => {
     const l = new DeliveryLedger(["1", "2", "3", "4"], 3);

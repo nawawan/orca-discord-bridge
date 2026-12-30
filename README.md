@@ -348,6 +348,8 @@ session starts, the bridge reads the recent history over the REST API and delive
 - Messages are handed over in the order they were sent, marked as delayed and with the original send time.
 - It goes back at most 24 hours, delivers at most the newest 50 messages per channel, and checks at most the newest
   500 or so per channel. The log says what was checked, delivered and left out.
+- A message whose delivery failed (⚠️) is not sent again automatically; its author has to send it again. The exception:
+  if the bridge restarts before a catch-up has finished, it can send such a message once more.
 - Gaps of less than 5 seconds are ignored.
 - Mentions in a thread that was archived again before the bridge came back are found only if that thread is itself in
   `orca.channelChats` or `listen.channels`.

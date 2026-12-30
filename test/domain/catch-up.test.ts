@@ -30,7 +30,7 @@ function msg(minutes: number, incoming: Partial<HistoryMessage["incoming"]> = {}
   };
 }
 const select = (history: HistoryMessage[], isDelivered: (id: string) => boolean = never, cap?: number) =>
-  selectMissed(history, gap, cfg, SELF, isDelivered, cap);
+  selectMissed(history, gap, cfg, SELF, isDelivered, never, cap);
 const picked = (history: HistoryMessage[]) => select(history).selected.map((s) => [s.message.id, s.reason]);
 
 describe("catchUpGap", () => {
