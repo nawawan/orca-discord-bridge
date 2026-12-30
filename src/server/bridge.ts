@@ -9,6 +9,7 @@ import { shouldForward, skipLogLine, type FilterDecision } from "../domain/filte
 import { formatForOrca, formatSubject } from "../domain/format.js";
 import { OutageReporter } from "../domain/outage.js";
 import { ChatRouter, DM_KEY, routeKey } from "../domain/routing.js";
+import type { Thrown } from "../domain/thrown.js";
 import { createChat, resolveDefaultChat } from "../orca/chats.js";
 import { childEnv, runOrca, type Env, type OrcaRunner } from "../orca/runner.js";
 import { sendToChat } from "../orca/send.js";
@@ -137,7 +138,7 @@ export function createBridge({ cfg, env, replyCommand }: BridgeOptions): Bridge 
     ready: onReady,
     connected: (resumed, selfId) => {
       logLine(outage.up(Date.now()));
-      catchUp.connected(resumed, selfId).catch((err: unknown) => log.error("catch-up failed:", err));
+      catchUp.connected(resumed, selfId).catch((err: Thrown) => log.error("catch-up failed:", err));
     },
     message: (msg, selfId) => catchUp.live(msg, selfId),
     error: (err) => log.error("discord client error:", err),

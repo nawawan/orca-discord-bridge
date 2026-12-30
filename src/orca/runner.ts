@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import type { JsonValue } from "../domain/json.js";
 
 /** Environment variables by name. */
 export type Env = Record<string, string | undefined>;
@@ -15,6 +16,13 @@ export type OrcaResult = {
   code: number | null;
   stdout: string;
   stderr: string;
+};
+
+/** What `orca … --json` prints. `result` depends on the command, so it is checked where it is read. */
+export type OrcaResponse = {
+  ok?: JsonValue;
+  result?: JsonValue;
+  error?: { code?: string; message?: string };
 };
 
 /**
@@ -34,7 +42,7 @@ export function childEnv(base: Env, tokenEnvName: string): Env {
 /** True if the CLI's JSON output says `"ok": false` (belt and braces next to the exit code). */
 function reportsFailure(stdout: string): boolean {
   try {
-    return (JSON.parse(stdout) as { ok?: unknown }).ok === false;
+    return (JSON.parse(stdout) as OrcaResponse).ok === false;
   } catch {
     return false;
   }
@@ -60,7 +68,7 @@ export function runOrca(cmd: OrcaCommand, env: Env, timeoutMs: number): Promise<
  */
 export function describeFailure(res: OrcaResult): string {
   try {
-    const j = JSON.parse(res.stdout) as { ok?: boolean; error?: { code?: string; message?: string } };
+    const j = JSON.parse(res.stdout) as OrcaResponse;
     if (j.error) return `${j.error.code ?? "error"}: ${j.error.message ?? ""}`.slice(0, 500);
   } catch {
     /* not JSON */

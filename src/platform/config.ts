@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import type { JsonObject, JsonValue } from "../domain/json.js";
 import { DM_KEY, type UnmappedPolicy } from "../domain/routing.js";
 
 export const DEFAULT_ORCA_BIN = "/Applications/Orca.app/Contents/Resources/bin/orca";
@@ -119,32 +120,32 @@ const BOT_NAME = /^[A-Za-z0-9._-]+$/;
 
 export class ConfigError extends Error {}
 
-function isObject(v: unknown): v is Record<string, unknown> {
+function isObject(v: JsonValue | undefined): v is JsonObject {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-function pick<T>(src: Record<string, unknown>, key: string, fallback: T, check: (v: unknown) => boolean, what: string): T {
+function pick<T extends JsonValue>(src: JsonObject, key: string, fallback: T, check: (v: JsonValue) => boolean, what: string): T {
   if (!(key in src) || src[key] === undefined) return fallback;
   const v = src[key];
   if (!check(v)) throw new ConfigError(`config: "${what}" is invalid`);
   return v as T;
 }
 
-const isBool = (v: unknown) => typeof v === "boolean";
-const isStr = (v: unknown) => typeof v === "string" && v.length > 0;
-const isPosNum = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v > 0;
-const isNonNegNum = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0;
-const isPosInt = (v: unknown) => Number.isInteger(v) && (v as number) > 0;
-const isChatMap = (v: unknown) =>
+const isBool = (v: JsonValue) => typeof v === "boolean";
+const isStr = (v: JsonValue | undefined) => typeof v === "string" && v.length > 0;
+const isPosNum = (v: JsonValue) => typeof v === "number" && Number.isFinite(v) && v > 0;
+const isNonNegNum = (v: JsonValue) => typeof v === "number" && Number.isFinite(v) && v >= 0;
+const isPosInt = (v: JsonValue) => Number.isInteger(v) && (v as number) > 0;
+const isChatMap = (v: JsonValue) =>
   isObject(v) && Object.entries(v).every(([k, c]) => (k === DM_KEY || SNOWFLAKE.test(k)) && isStr(c));
-const isSnowflakeList = (v: unknown) => Array.isArray(v) && v.every((x) => typeof x === "string" && SNOWFLAKE.test(x));
+const isSnowflakeList = (v: JsonValue) => Array.isArray(v) && v.every((x) => typeof x === "string" && SNOWFLAKE.test(x));
 
 function expandHome(p: string): string {
   return p === "~" || p.startsWith("~/") ? join(homedir(), p.slice(1)) : p;
 }
 
 /** Validate a parsed JSON object and merge it over the defaults. */
-export function parseConfig(raw: unknown): BridgeConfig {
+export function parseConfig(raw: JsonValue): BridgeConfig {
   if (!isObject(raw)) throw new ConfigError("config: top level must be an object");
   if (isObject(raw.token)) {
     for (const tk of Object.keys(raw.token)) {
@@ -218,9 +219,9 @@ export function loadConfig(path: string): BridgeConfig {
   } catch {
     throw new ConfigError(`config: cannot read ${path} (copy config.example.json to config.json)`);
   }
-  let json: unknown;
+  let json: JsonValue;
   try {
-    json = JSON.parse(text);
+    json = JSON.parse(text) as JsonValue;
   } catch {
     throw new ConfigError(`config: ${path} is not valid JSON`);
   }

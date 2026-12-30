@@ -1,4 +1,5 @@
 import { WebSocketManager, WebSocketShardEvents, type SessionInfo } from "@discordjs/ws";
+import type { REST } from "discord.js";
 import { createServer, type AddressInfo } from "node:net";
 import { describe, expect, it, vi } from "vitest";
 import { ReconnectBackoff } from "../../src/discord/reconnect.js";
@@ -20,7 +21,7 @@ describe("ReconnectBackoff", () => {
     const manager = new WebSocketManager({
       token: "x",
       intents: 0,
-      rest: { get: async () => info } as never,
+      rest: { get: async () => info } as Partial<REST> as REST,
       retrieveSessionInfo: (): SessionInfo | null => null,
       buildStrategy: (m) => backoff.buildStrategy(m),
     });

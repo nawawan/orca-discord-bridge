@@ -1,5 +1,6 @@
+import type { JsonObject, JsonValue } from "../domain/json.js";
 import type { OrcaConfig } from "./config.js";
-import { describeFailure, type OrcaCommand, type OrcaRunner } from "./runner.js";
+import { describeFailure, type OrcaCommand, type OrcaResponse, type OrcaRunner } from "./runner.js";
 
 /** Normalise "chat:<id>", "orca_session_id:<id>" or a bare id to a bare id. */
 export function bareChatId(id: string): string {
@@ -11,22 +12,23 @@ export function buildListChatsCommand(cfg: OrcaConfig): OrcaCommand {
   return { bin: cfg.orca.bin, args: ["bot", "chats", "--bot", cfg.orca.bot, "--json"], stdin: "" };
 }
 
+/** One chat in `orca bot chats --json`, before its fields are checked. */
 type ChatRow = {
-  id?: unknown;
-  home?: unknown;
-  homeOf?: unknown;
-  closed?: unknown;
+  id?: JsonValue;
+  home?: JsonValue;
+  homeOf?: JsonValue;
+  closed?: JsonValue;
 };
 
 /** Pick the open Home Chat id out of `orca bot chats --json` output. Pure function. */
 export function pickHomeChat(json: string): string | null {
-  let parsed: unknown;
+  let parsed: OrcaResponse | null;
   try {
-    parsed = JSON.parse(json);
+    parsed = JSON.parse(json) as OrcaResponse | null;
   } catch {
     return null;
   }
-  const chats = (parsed as { result?: { chats?: unknown } })?.result?.chats;
+  const chats = (parsed?.result as JsonObject | null | undefined)?.chats;
   if (!Array.isArray(chats)) return null;
   const open = (chats as ChatRow[]).filter((c) => c.home === true && c.closed !== true && typeof c.id === "string");
   // Prefer the owner's Home Chat if more than one is listed.
@@ -51,10 +53,14 @@ export async function resolveDefaultChat(cfg: OrcaConfig, run: OrcaRunner): Prom
 // create it (disabled, so it never fires on its schedule), run it once, read the run's chat id,
 // rename the chat, and remove the automation again.
 
-function parseJsonResult(stdout: string): Record<string, unknown> | null {
+/** An automation, or one run of it, in `orca automations … --json`, before its fields are checked. */
+type AutomationRow = { id?: JsonValue };
+type RunRow = { id?: JsonValue; status?: JsonValue; chatSessionId?: JsonValue; error?: JsonValue };
+
+function parseJsonResult(stdout: string): JsonObject | null {
   try {
-    const j = JSON.parse(stdout) as { result?: unknown };
-    return j && typeof j.result === "object" && j.result !== null ? (j.result as Record<string, unknown>) : null;
+    const j = JSON.parse(stdout) as OrcaResponse | null;
+    return j && typeof j.result === "object" && j.result !== null ? (j.result as JsonObject) : null;
   } catch {
     return null;
   }
@@ -72,14 +78,14 @@ export function buildCreateAutomationCommand(cfg: OrcaConfig, name: string, prom
 
 /** Pick the new automation's id out of `orca automations create --json`. Pure function. */
 export function pickAutomationId(stdout: string): string | null {
-  const a = parseJsonResult(stdout)?.automation as { id?: unknown } | undefined;
+  const a = parseJsonResult(stdout)?.automation as AutomationRow | null | undefined;
   return typeof a?.id === "string" ? a.id : null;
 }
 
 /** Pick the run id out of `orca automations run --json`. Pure function. */
 export function pickRunId(stdout: string): string | null {
   const r = parseJsonResult(stdout);
-  const id = r?.runId ?? (r?.run as { id?: unknown } | undefined)?.id;
+  const id = r?.runId ?? (r?.run as RunRow | null | undefined)?.id;
   return typeof id === "string" ? id : null;
 }
 
@@ -89,7 +95,7 @@ export type RunState = { state: "pending" } | { state: "ready"; chatId: string }
 export function pickRunChat(stdout: string, runId: string): RunState {
   const runs = parseJsonResult(stdout)?.runs;
   if (!Array.isArray(runs)) return { state: "pending" };
-  const run = (runs as { id?: unknown; status?: unknown; chatSessionId?: unknown; error?: unknown }[]).find((r) => r.id === runId);
+  const run = (runs as RunRow[]).find((r) => r.id === runId);
   if (!run) return { state: "pending" };
   if (typeof run.chatSessionId === "string" && run.chatSessionId) return { state: "ready", chatId: run.chatSessionId };
   if (run.status === "failed" || run.status === "cancelled" || run.status === "skipped_precheck") {

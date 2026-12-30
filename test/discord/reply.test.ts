@@ -26,7 +26,7 @@ describe("postReply", () => {
     const makeRequest: RESTOptions["makeRequest"] = async (_url, init) => {
       const form = init.body instanceof FormData ? init.body : undefined;
       const files = form ? [...form.values()].filter((v) => v instanceof File) : [];
-      posts.push({ payload: JSON.parse(String(form ? form.get("payload_json") : init.body)), files });
+      posts.push({ payload: JSON.parse(String(form ? form.get("payload_json") : init.body)) as RESTPostAPIChannelMessageJSONBody, files });
       const body = status === 200
         ? { id: String(posts.length), attachments: files.slice(0, keep).map((f) => ({ filename: f.name })) }
         : { code: 40005, message: "Request entity too large" };

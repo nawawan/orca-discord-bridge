@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
+import type { JsonValue } from "../../src/domain/json.js";
 import { createChat, pickHomeChat, pickRunChat } from "../../src/orca/chats.js";
 import type { OrcaCommand, OrcaResult } from "../../src/orca/runner.js";
 import { makeConfig } from "../helpers.js";
 
 describe("pickHomeChat", () => {
-  const out = (chats: unknown[]) => JSON.stringify({ ok: true, result: { bot: "alice", chats } });
+  const out = (chats: JsonValue[]) => JSON.stringify({ ok: true, result: { bot: "alice", chats } });
 
   it("picks the open owner Home Chat", () => {
     expect(
@@ -25,7 +26,7 @@ describe("pickHomeChat", () => {
 });
 
 describe("createChat", () => {
-  const ok = (result: unknown): OrcaResult => ({ ok: true, code: 0, stdout: JSON.stringify({ ok: true, result }), stderr: "" });
+  const ok = (result: JsonValue): OrcaResult => ({ ok: true, code: 0, stdout: JSON.stringify({ ok: true, result }), stderr: "" });
   const cfg = makeConfig({ orca: { timeoutSeconds: 5 } });
 
   function fakeOrca(runsReplies: OrcaResult[], overrides: Partial<Record<string, OrcaResult>> = {}) {

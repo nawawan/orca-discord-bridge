@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { JsonValue } from "../../src/domain/json.js";
 import { ConfigError, parseConfig } from "../../src/platform/config.js";
 import { OWNER } from "../helpers.js";
 
@@ -47,7 +48,7 @@ describe("parseConfig", () => {
   });
   it("accepts the example config", async () => {
     const { readFileSync } = await import("node:fs");
-    const ex = JSON.parse(readFileSync(new URL("../../config.example.json", import.meta.url), "utf8"));
+    const ex = JSON.parse(readFileSync(new URL("../../config.example.json", import.meta.url), "utf8")) as JsonValue;
     expect(parseConfig(ex).allowedUserIds).toEqual([OWNER]);
   });
 });

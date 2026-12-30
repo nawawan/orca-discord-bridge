@@ -19,9 +19,10 @@ cli → server → discord / orca / platform → domain
 ## Style
 
 - Use `type`, not `interface`, unless there is a clear reason for `interface`.
-- Avoid `unknown` and `any` where a concrete type can be named: use the library's own type, or define a small one and
-  map to it with `as`. They are acceptable only for a value whose type really is not known yet, such as a caught value or
-  parsed JSON before it is checked. Do not leave an implicit `any` instead.
+- Use no `unknown` and no `any`, written or implicit. Map to a named type with `as`: the library's own type, a small one
+  of your own, or `JsonValue` and `Thrown` from `src/domain`. `JSON.parse` returns `any`, so always map its result.
+- `as` checks nothing. Give data from outside a type that admits it may be wrong, and keep the runtime checks.
+- The variable of a `catch` clause is `unknown` by the compiler's rule: do not annotate it, narrow it with `instanceof`.
 - Do not combine a `for` statement with a prefix increment (`++i`). Prefer `for...of` or array methods.
 
 ## Checks

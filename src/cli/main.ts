@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { postReply } from "../discord/reply.js";
 import { AttachmentError, MAX_FILE_MIB, MAX_FILES, MAX_REQUEST_MIB } from "../domain/attachment.js";
+import type { Thrown } from "../domain/thrown.js";
 import { readAttachments } from "../platform/attachments.js";
 import { ConfigError, loadConfig, resolveConfigPath } from "../platform/config.js";
 import { RotatingLogFile } from "../platform/log-file.js";
@@ -93,7 +94,7 @@ main().then(
   (code) => {
     if (code >= 0) process.exit(code);
   },
-  (err: unknown) => {
+  (err: Thrown) => {
     if (err instanceof ConfigError || err instanceof AttachmentError) log.error(err.message);
     else log.error("fatal:", err instanceof Error ? err : String(err));
     process.exit(1);

@@ -20,7 +20,7 @@ function mention(createdTimestamp: number, n = 0): Message {
     mentions: { users: new Map([[SELF, {}]]), repliedUser: null },
     channelId: "444444444444444444",
     channel: { type: 0, isThread: () => false },
-  } as unknown as Message;
+  } as Message;
 }
 
 function setup(lastConnectedAt: number | null, histories: Partial<History>[]) {

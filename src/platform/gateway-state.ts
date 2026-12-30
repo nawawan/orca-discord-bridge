@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import type { JsonValue } from "../domain/json.js";
 import { writeJsonFile } from "./json-file.js";
 
 export type GatewayState = {
@@ -8,6 +9,9 @@ export type GatewayState = {
   /** Ids of recently delivered messages, oldest first. */
   deliveredIds: string[];
 };
+
+/** The state file as read, before its fields are checked. */
+type GatewayStateFile = { lastConnectedAt?: JsonValue; deliveredIds?: JsonValue };
 
 /** The gateway state is kept next to the channel → chat state file. */
 export function gatewayStatePath(stateFile: string): string {
@@ -20,7 +24,7 @@ export function gatewayStatePath(stateFile: string): string {
  */
 export function readGatewayState(path: string, warn: (msg: string) => void): GatewayState {
   try {
-    const json = JSON.parse(readFileSync(path, "utf8")) as { lastConnectedAt?: unknown; deliveredIds?: unknown } | null;
+    const json = JSON.parse(readFileSync(path, "utf8")) as GatewayStateFile | null;
     const at = typeof json?.lastConnectedAt === "string" ? Date.parse(json.lastConnectedAt) : NaN;
     const ids = Array.isArray(json?.deliveredIds) ? json.deliveredIds : [];
     return {
