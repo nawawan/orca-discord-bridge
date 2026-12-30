@@ -1,6 +1,7 @@
 import type { Message } from "discord.js";
 import { toForwarded, toIncoming, toRoute } from "../discord/convert.js";
 import { createGateway } from "../discord/gateway.js";
+import { postReply } from "../discord/reply.js";
 import { TypingTracker } from "../discord/typing.js";
 import { ConversationWindows } from "../domain/conversation.js";
 import { DeliveryLedger } from "../domain/delivery-ledger.js";
@@ -9,9 +10,11 @@ import { shouldForward, skipLogLine, type FilterDecision } from "../domain/filte
 import { formatForOrca, formatSubject } from "../domain/format.js";
 import { OutageReporter } from "../domain/outage.js";
 import { ChatRouter, DM_KEY, routeKey } from "../domain/routing.js";
+import { failureNotice, NoticeLimiter } from "../domain/turn-failure.js";
 import { createChat, resolveDefaultChat } from "../orca/chats.js";
 import { childEnv, runOrca, type Env, type OrcaRunner } from "../orca/runner.js";
 import { sendToChat } from "../orca/send.js";
+import { followTurn, TurnState } from "../orca/turn.js";
 import { ChatStore } from "../platform/chat-store.js";
 import type { BridgeConfig } from "../platform/config.js";
 import { gatewayStatePath, readGatewayState, writeGatewayState } from "../platform/gateway-state.js";
@@ -63,6 +66,10 @@ export function createBridge({ cfg, env, replyCommand }: BridgeOptions): Bridge 
     }
   };
   const outage = new OutageReporter();
+  const notices = new NoticeLimiter();
+  /** Set by start(), for posting notices. */
+  let discordToken: string | null = null;
+  let stopping = false;
   const logLine = (line: string | null) => {
     if (line) log.info(line);
   };
@@ -90,6 +97,20 @@ export function createBridge({ cfg, env, replyCommand }: BridgeOptions): Bridge 
       return;
     }
     deliver(msg, selfId, decision.reason, false);
+  };
+
+  /** Runs beside the queue: later messages must not wait for this turn to end. */
+  const reportTurnFailure = async (msg: Message, chatId: string, requestId: string): Promise<void> => {
+    const end = await followTurn(cfg, chatId, requestId, msg.id, { run });
+    if (stopping || end.state === TurnState.Answered) return;
+    if (end.state === TurnState.Untracked) {
+      log.warn(`cannot tell how the turn for message ${msg.id} ended: ${end.why}`);
+      return;
+    }
+    log.warn(`the turn for message ${msg.id} did not complete (${end.reason})`);
+    typing.stop(msg.channelId);
+    if (discordToken === null || !notices.claim(msg.channelId, end.shared, Date.now())) return;
+    await postReply(discordToken, msg.channelId, msg.id, failureNotice(end.reason));
   };
 
   const deliver = async (msg: Message, selfId: string, reason: FilterDecision["reason"], delayed: boolean): Promise<void> => {
@@ -124,6 +145,10 @@ export function createBridge({ cfg, env, replyCommand }: BridgeOptions): Bridge 
           ledger.confirm(msg.id);
           saveState();
           log.info(`delivered message ${msg.id} to Orca bot "${cfg.orca.bot}"${chatId ? ` chat ${chatId}` : ""} (${target.source})`);
+          if (cfg.notifyOnTurnFailure && chatId && res.requestId) {
+            reportTurnFailure(msg, chatId, res.requestId).catch((err: Error) =>
+              log.error(`could not report the failed turn for message ${msg.id}:`, err));
+          }
         } else {
           await fail(res.error);
         }
@@ -169,8 +194,12 @@ export function createBridge({ cfg, env, replyCommand }: BridgeOptions): Bridge 
   });
 
   return {
-    start: (token) => gateway.connect(token),
+    start(token) {
+      discordToken = token;
+      return gateway.connect(token);
+    },
     async stop() {
+      stopping = true;
       typing.stopAll();
       catchUp.stop();
       await gateway.close();
