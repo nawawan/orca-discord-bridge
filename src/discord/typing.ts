@@ -11,7 +11,9 @@ export class TypingTracker {
   start(channel: TextBasedChannel): void {
     if (!("sendTyping" in channel)) return;
     this.stop(channel.id);
-    const send = () => channel.sendTyping().catch(() => this.stop(channel.id));
+    const send = () => {
+      channel.sendTyping().catch(() => this.stop(channel.id));
+    };
     send();
     const interval = setInterval(send, TYPING_REFRESH_MS);
     const stop = setTimeout(() => this.stop(channel.id), this.timeoutMs);

@@ -77,7 +77,7 @@ async function main(): Promise<number> {
     const bridge = createBridge({ cfg, env: process.env, replyCommand });
     const shutdown = (sig: string) => {
       log.info(`received ${sig}, shutting down`);
-      bridge.stop().finally(() => process.exit(0));
+      void bridge.stop().finally(() => process.exit(0));
     };
     process.once("SIGINT", () => shutdown("SIGINT"));
     process.once("SIGTERM", () => shutdown("SIGTERM"));

@@ -29,4 +29,7 @@ cli → server → discord / orca / platform → domain
 
 ## Checks
 
-`npm run typecheck`, `npm test` and `npm run build` must all pass.
+`npm run typecheck`, `npm run lint`, `npm test` and `npm run build` must all pass.
+
+`npm run lint` enforces most of the rules above (`eslint.config.js`). When a rule here changes, change it there too. Fix a
+violation rather than disabling the rule; if `eslint-disable` is unavoidable, say why in the same comment.

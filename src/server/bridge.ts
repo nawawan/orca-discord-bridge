@@ -89,7 +89,7 @@ export function createBridge({ cfg, env, replyCommand }: BridgeOptions): Bridge 
       log.info(skipLogLine(msg.id, msg.author.id, msg.channelId, decision.reason));
       return;
     }
-    deliver(msg, selfId, decision.reason, false);
+    void deliver(msg, selfId, decision.reason, false);
   };
 
   const deliver = async (msg: Message, selfId: string, reason: FilterDecision["reason"], delayed: boolean): Promise<void> => {

@@ -46,7 +46,7 @@ describe("createChat", () => {
     const run = async (cmd: OrcaCommand): Promise<OrcaResult> => {
       calls.push(cmd.args);
       const verb = cmd.args.slice(0, 2).join(" ");
-      if (overrides[verb]) return overrides[verb]!;
+      if (overrides[verb]) return overrides[verb];
       if (verb === "automations create") return ok({ automation: { id: "auto-1" } });
       if (verb === "automations run") return ok({ run: { id: "run-1" }, runId: "run-1" });
       if (verb === "automations runs") return runsReplies.shift() ?? ok({ runs: [] });

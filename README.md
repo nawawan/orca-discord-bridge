@@ -382,7 +382,8 @@ what Node.js prints itself, such as an uncaught error or a config file that cann
 
 ```sh
 npm ci
-npm run typecheck
+npm run typecheck   # src and test
+npm run lint        # ESLint; enforces the rules in AGENTS.md, warnings fail too
 npm test        # vitest: filtering, formatting, routing, catch-up, reconnect backoff, log rotation, orca commands, config, redaction, splitting, attachments, CLI arguments
 npm run build
 ```
