@@ -25,6 +25,8 @@ cli → server → discord / orca / platform → domain
   for example one response type per command, with the fields that may be missing marked as optional.
 - `as` checks nothing. Keep the runtime checks on data from outside, even where the type makes them look redundant.
 - The variable of a `catch` clause is `unknown` by the compiler's rule: do not annotate it, narrow it with `instanceof`.
+- Do not repeat enumerated string literals in code: define them in one `as const` object `X`, not an `enum`, and derive
+  `type X = (typeof X)[keyof typeof X]`. Fixtures of outside data in tests keep the raw strings, to catch a wrong value.
 - Do not combine a `for` statement with a prefix increment (`++i`). Prefer `for...of` or array methods.
 
 ## Checks
