@@ -162,7 +162,7 @@ export function createBridge({ cfg, env, replyCommand }: BridgeOptions): Bridge 
     ready: onReady,
     connected: (resumed, selfId) => {
       logLine(outage.up(Date.now()));
-      catchUp.connected(resumed, selfId).catch((err: unknown) => log.error("catch-up failed:", err));
+      catchUp.connected(resumed, selfId).catch((err: Error) => log.error("catch-up failed:", err));
     },
     message: (msg, selfId) => catchUp.live(msg, selfId),
     error: (err) => log.error("discord client error:", err),

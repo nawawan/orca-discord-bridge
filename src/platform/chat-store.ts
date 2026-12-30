@@ -23,17 +23,17 @@ export class ChatStore implements RouteStore {
       if (err instanceof Error && "code" in err && err.code === "ENOENT") return {};
       throw new Error(`cannot read state file ${path}: ${(err as Error).message}`);
     }
-    let json: unknown;
+    let json: Partial<StateFile> | null;
     try {
-      json = JSON.parse(text);
+      json = JSON.parse(text) as Partial<StateFile> | null;
     } catch {
       throw new Error(`state file ${path} is not valid JSON (fix or remove it)`);
     }
-    const routes = (json as Partial<StateFile> | null)?.channelChats;
+    const routes = json?.channelChats;
     if (typeof routes !== "object" || routes === null) return {};
     const out: Record<string, StoredRoute> = {};
     for (const [k, v] of Object.entries(routes)) {
-      if (v && typeof v === "object" && typeof (v as StoredRoute).chat === "string") out[k] = v as StoredRoute;
+      if (v && typeof v === "object" && typeof v.chat === "string") out[k] = v;
     }
     return out;
   }

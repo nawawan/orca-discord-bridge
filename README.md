@@ -165,7 +165,7 @@ set `stateFile` to a location of your choice. This has not been tested.
 2. Under **Privileged Gateway Intents**, turn on **Message Content Intent** (needed to read the text of mentions in
    servers and of channel messages). Server Members and Presence are not needed.
 3. Invite the bot to your server with the `bot` scope and at least these permissions: View Channels,
-   Send Messages, Send Messages in Threads, Read Message History, Add Reactions.
+   Send Messages, Send Messages in Threads, Attach Files, Read Message History, Add Reactions.
 4. To find user and channel IDs, turn on Discord **Settings → Advanced → Developer Mode**, then right-click →
    **Copy ID**.
 
@@ -312,6 +312,23 @@ node /path/to/orca-discord-bridge/dist/cli/main.js reply --config /path/to/confi
 echo "hello from alice" | node dist/cli/main.js reply --config config.json <channel_id> <message_id> -
 ```
 
+To attach files or images, add `--file <path>` once per file, before or after the other arguments. With at least one
+`--file`, the text may be left out:
+
+```sh
+node dist/cli/main.js reply --config config.json --file chart.png --file data.csv <channel_id> <message_id> reply.txt
+node dist/cli/main.js reply --config config.json --file chart.png <channel_id> <message_id>
+```
+
+- All files go on the **first** message, the one that is the Discord reply. If the text is split, the rest of it follows
+  in further messages without files. So if Discord refuses the files, no text has been posted either.
+- Limits: 10 files, 20 MiB per file, and 25 MiB for the whole message. These are
+  [Discord's](https://docs.discord.com/developers/reference#uploading-files) defaults; the higher per-file limit of
+  boosted servers is not used.
+- The files are checked before anything is posted. If one is missing, unreadable, not a regular file or too large, the
+  command prints which one and why, posts nothing and exits with status 1.
+- The bot needs the **Attach Files** permission in the channel.
+
 Long replies are split into several messages of at most 2000 characters. `@everyone`, role and user mentions in
 the reply text are not turned into pings (only the author of the replied-to message is notified).
 
@@ -382,7 +399,7 @@ what Node.js prints itself, such as an uncaught error or a config file that cann
 ```sh
 npm ci
 npm run typecheck
-npm test        # vitest: filtering, formatting, routing, catch-up, reconnect backoff, log rotation, orca commands, config, redaction, splitting, CLI arguments
+npm test        # vitest: filtering, formatting, routing, catch-up, reconnect backoff, log rotation, orca commands, config, redaction, splitting, attachments, CLI arguments
 npm run build
 ```
 
@@ -394,10 +411,10 @@ cli → server → discord / orca / platform → domain
 
 | Directory | Holds |
 | --- | --- |
-| `src/domain` | Message types, the forwarding rules, conversation windows, routing, the choice of missed messages, the backoff schedule, and the text given to the bot. Imports nothing else. |
+| `src/domain` | Message types, the forwarding rules, conversation windows, routing, the choice of missed messages, the backoff schedule, the text given to the bot, and the attachment limits. Imports nothing else. |
 | `src/discord` | The Gateway connection and its reconnect backoff, reading message history, conversion from discord.js types, the typing indicator, and posting replies. |
 | `src/orca` | Running the `orca` CLI, creating chats, and sending messages to them. |
-| `src/platform` | The config file, the token, the state files, and logs with rotation. |
+| `src/platform` | The config file, the token, the state files, reading files to attach, and logs with rotation. |
 | `src/server` | The long-running bridge that connects the parts above, and the catch-up after a reconnect. |
 | `src/cli` | Argument parsing and the `run`, `reply` and `check-config` commands. |
 
