@@ -1,5 +1,5 @@
 import type { OrcaConfig } from "./config.js";
-import { describeFailure, type OrcaCommand, type OrcaRunner } from "./runner.js";
+import { describeFailure, type OrcaCommand, type OrcaResponse, type OrcaRunner } from "./runner.js";
 
 /** Normalise "chat:<id>", "orca_session_id:<id>" or a bare id to a bare id. */
 export function bareChatId(id: string): string {
@@ -11,27 +11,51 @@ export function buildListChatsCommand(cfg: OrcaConfig): OrcaCommand {
   return { bin: cfg.orca.bin, args: ["bot", "chats", "--bot", cfg.orca.bot, "--json"], stdin: "" };
 }
 
-type ChatRow = {
-  id?: unknown;
-  home?: unknown;
-  homeOf?: unknown;
-  closed?: unknown;
+/** `orca bot chats --json` */
+export type ListChatsResponse = OrcaResponse<{ bot: string; chats: ChatRow[] }>;
+export type ChatRow = {
+  id: string;
+  home: boolean;
+  /** Only on a Home Chat: whose it is, e.g. "owner". */
+  homeOf?: string;
+  closed: boolean;
 };
 
-/** Pick the open Home Chat id out of `orca bot chats --json` output. Pure function. */
-export function pickHomeChat(json: string): string | null {
-  let parsed: unknown;
+/** `orca automations create --json` */
+export type CreateAutomationResponse = OrcaResponse<{ automation?: { id: string } }>;
+
+/** `orca automations run --json` */
+export type RunAutomationResponse = OrcaResponse<{ runId?: string; run?: { id: string } }>;
+
+/** `orca automations runs --json` */
+export type ListRunsResponse = OrcaResponse<{ runs: AutomationRunRow[] }>;
+export type AutomationRunRow = {
+  id: string;
+  status: string;
+  /** Not set until the run has opened its chat. */
+  chatSessionId?: string | null;
+  /** Why the run failed, as text. null if it did not. */
+  error?: string | null;
+};
+
+/** The `result` of a command's output, or null if there is none. */
+function parseResult<R extends OrcaResponse<object>>(stdout: string): R["result"] | null {
   try {
-    parsed = JSON.parse(json);
+    const j = JSON.parse(stdout) as R | null;
+    return j && typeof j.result === "object" && j.result !== null ? j.result : null;
   } catch {
     return null;
   }
-  const chats = (parsed as { result?: { chats?: unknown } })?.result?.chats;
+}
+
+/** Pick the open Home Chat id out of `orca bot chats --json` output. Pure function. */
+export function pickHomeChat(json: string): string | null {
+  const chats = parseResult<ListChatsResponse>(json)?.chats;
   if (!Array.isArray(chats)) return null;
-  const open = (chats as ChatRow[]).filter((c) => c.home === true && c.closed !== true && typeof c.id === "string");
+  const open = chats.filter((c) => c.home === true && c.closed !== true && typeof c.id === "string");
   // Prefer the owner's Home Chat if more than one is listed.
   const home = open.find((c) => c.homeOf === "owner") ?? open[0];
-  return home ? bareChatId(home.id as string) : null;
+  return home ? bareChatId(home.id) : null;
 }
 
 /** The default chat: orca.chat, else (agent method) the bot's current Home Chat; null = let Orca pick. */
@@ -51,15 +75,6 @@ export async function resolveDefaultChat(cfg: OrcaConfig, run: OrcaRunner): Prom
 // create it (disabled, so it never fires on its schedule), run it once, read the run's chat id,
 // rename the chat, and remove the automation again.
 
-function parseJsonResult(stdout: string): Record<string, unknown> | null {
-  try {
-    const j = JSON.parse(stdout) as { result?: unknown };
-    return j && typeof j.result === "object" && j.result !== null ? (j.result as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
-}
-
 /** Pure function. */
 export function buildCreateAutomationCommand(cfg: OrcaConfig, name: string, prompt: string): OrcaCommand {
   return {
@@ -72,14 +87,14 @@ export function buildCreateAutomationCommand(cfg: OrcaConfig, name: string, prom
 
 /** Pick the new automation's id out of `orca automations create --json`. Pure function. */
 export function pickAutomationId(stdout: string): string | null {
-  const a = parseJsonResult(stdout)?.automation as { id?: unknown } | undefined;
+  const a = parseResult<CreateAutomationResponse>(stdout)?.automation;
   return typeof a?.id === "string" ? a.id : null;
 }
 
 /** Pick the run id out of `orca automations run --json`. Pure function. */
 export function pickRunId(stdout: string): string | null {
-  const r = parseJsonResult(stdout);
-  const id = r?.runId ?? (r?.run as { id?: unknown } | undefined)?.id;
+  const r = parseResult<RunAutomationResponse>(stdout);
+  const id = r?.runId ?? r?.run?.id;
   return typeof id === "string" ? id : null;
 }
 
@@ -87,9 +102,9 @@ export type RunState = { state: "pending" } | { state: "ready"; chatId: string }
 
 /** Find one run in `orca automations runs --id <automation> --json`. Pure function. */
 export function pickRunChat(stdout: string, runId: string): RunState {
-  const runs = parseJsonResult(stdout)?.runs;
+  const runs = parseResult<ListRunsResponse>(stdout)?.runs;
   if (!Array.isArray(runs)) return { state: "pending" };
-  const run = (runs as { id?: unknown; status?: unknown; chatSessionId?: unknown; error?: unknown }[]).find((r) => r.id === runId);
+  const run = runs.find((r) => r.id === runId);
   if (!run) return { state: "pending" };
   if (typeof run.chatSessionId === "string" && run.chatSessionId) return { state: "ready", chatId: run.chatSessionId };
   if (

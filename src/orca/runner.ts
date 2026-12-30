@@ -17,6 +17,18 @@ export type OrcaResult = {
   stderr: string;
 };
 
+/** The part of the output that every `orca … --json` command has in common. */
+export type OrcaStatus = {
+  id: string;
+  ok: boolean;
+  /** Set when `ok` is false. */
+  error?: { code?: string; message?: string };
+  _meta: { runtimeId: string };
+};
+
+/** What one `orca … --json` command prints. There is no result when it failed. */
+export type OrcaResponse<Result> = OrcaStatus & { result?: Result };
+
 /**
  * Environment for the orca child: drop Orca session variables so the send is not
  * attributed to whatever agent session happened to start the bridge, and drop the token.
@@ -34,7 +46,7 @@ export function childEnv(base: Env, tokenEnvName: string): Env {
 /** True if the CLI's JSON output says `"ok": false` (belt and braces next to the exit code). */
 function reportsFailure(stdout: string): boolean {
   try {
-    return (JSON.parse(stdout) as { ok?: unknown }).ok === false;
+    return (JSON.parse(stdout) as OrcaStatus).ok === false;
   } catch {
     return false;
   }
@@ -60,7 +72,7 @@ export function runOrca(cmd: OrcaCommand, env: Env, timeoutMs: number): Promise<
  */
 export function describeFailure(res: OrcaResult): string {
   try {
-    const j = JSON.parse(res.stdout) as { ok?: boolean; error?: { code?: string; message?: string } };
+    const j = JSON.parse(res.stdout) as OrcaStatus;
     if (j.error) return `${j.error.code ?? "error"}: ${j.error.message ?? ""}`.slice(0, 500);
   } catch {
     /* not JSON */

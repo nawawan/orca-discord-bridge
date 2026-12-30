@@ -41,6 +41,10 @@ describe("formatForOrca", () => {
     expect(body).toContain(`${REPLY} 900000000000000002 900000000000000003 <file>`);
   });
 
+  it("says how to attach files", () => {
+    expect(body).toContain("--file <path>");
+  });
+
   it("describes threads with their parent channel", () => {
     const t = formatForOrca(
       { ...guildMsg, channelId: "900000000000000009", channelName: "plans", threadParentId: "900000000000000002" },

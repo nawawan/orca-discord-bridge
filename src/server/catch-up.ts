@@ -99,7 +99,7 @@ export class CatchUp {
   private async run(gap: Gap, selfId: string, generation: number): Promise<boolean> {
     const { log, retryMs = HISTORY_RETRY_MS } = this.deps;
     for (const wait of [...retryMs, null]) {
-      const errors = await this.runOnce(gap, selfId, generation).catch((err: unknown) => [String(err)]);
+      const errors = await this.runOnce(gap, selfId, generation).catch((err: Error) => [String(err)]);
       if (generation !== this.generation) return false;
       this.releaseHeld();
       if (errors.length === 0) return true;

@@ -1,3 +1,5 @@
+import { MAX_FILE_MIB, MAX_FILES } from "./attachment.js";
+
 /** Everything the Orca bot needs to know about one Discord message. */
 export type ForwardedMessage = {
   authorId: string;
@@ -82,5 +84,6 @@ export function formatForOrca(m: ForwardedMessage, replyCommand: string): string
   lines.push("reply to a file and run:");
   lines.push(`  ${replyCommand} ${m.channelId} ${m.messageId} <file>`);
   lines.push("(use - instead of <file> to read the reply from stdin).");
+  lines.push(`To attach files or images, add --file <path> for each (up to ${MAX_FILES}, ${MAX_FILE_MIB} MiB each); <file> may then be left out.`);
   return lines.join("\n");
 }

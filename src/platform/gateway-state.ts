@@ -9,6 +9,13 @@ export type GatewayState = {
   deliveredIds: string[];
 };
 
+type GatewayStateFile = {
+  version: 1;
+  /** ISO timestamp. */
+  lastConnectedAt: string | null;
+  deliveredIds: string[];
+};
+
 /** The gateway state is kept next to the channel → chat state file. */
 export function gatewayStatePath(stateFile: string): string {
   return join(dirname(stateFile), "gateway-state.json");
@@ -20,12 +27,12 @@ export function gatewayStatePath(stateFile: string): string {
  */
 export function readGatewayState(path: string, warn: (msg: string) => void): GatewayState {
   try {
-    const json = JSON.parse(readFileSync(path, "utf8")) as { lastConnectedAt?: unknown; deliveredIds?: unknown } | null;
+    const json = JSON.parse(readFileSync(path, "utf8")) as Partial<GatewayStateFile> | null;
     const at = typeof json?.lastConnectedAt === "string" ? Date.parse(json.lastConnectedAt) : NaN;
     const ids = Array.isArray(json?.deliveredIds) ? json.deliveredIds : [];
     return {
       lastConnectedAt: Number.isNaN(at) ? null : at,
-      deliveredIds: ids.filter((id): id is string => typeof id === "string"),
+      deliveredIds: ids.filter((id) => typeof id === "string"),
     };
   } catch (err) {
     if (!(err instanceof Error && "code" in err && err.code === "ENOENT")) {
@@ -36,9 +43,10 @@ export function readGatewayState(path: string, warn: (msg: string) => void): Gat
 }
 
 export function writeGatewayState(path: string, state: GatewayState): void {
-  writeJsonFile(path, {
+  const data: GatewayStateFile = {
     version: 1,
     lastConnectedAt: state.lastConnectedAt === null ? null : new Date(state.lastConnectedAt).toISOString(),
     deliveredIds: state.deliveredIds,
-  });
+  };
+  writeJsonFile(path, data);
 }
