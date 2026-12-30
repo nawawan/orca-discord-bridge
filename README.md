@@ -144,7 +144,7 @@ reason: safeguard, API error or timeout, stopped, or none if it cannot tell. The
 ## Requirements
 
 - The machine where Orca runs, with the `orca` CLI installed.
-- Node.js 20.11 or newer.
+- Node.js 26 or newer.
 - A Discord application with a bot user.
 
 ### Platform support
