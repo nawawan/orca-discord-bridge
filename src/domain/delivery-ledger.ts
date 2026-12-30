@@ -5,6 +5,8 @@ export class DeliveryLedger {
   private delivered: Set<string>;
   /** Message id → when it was sent (ms since the epoch). */
   private pending = new Map<string, number>();
+  /** Kept in memory only, so a restart forgets them. */
+  private failed = new Set<string>();
 
   constructor(
     deliveredIds: string[] = [],
@@ -27,14 +29,23 @@ export class DeliveryLedger {
   /** The delivery succeeded: remember it, and forget the oldest ids over the limit. */
   confirm(id: string): void {
     this.pending.delete(id);
+    this.failed.delete(id);
     this.delivered.add(id);
-    const excess = this.delivered.size - this.limit;
-    if (excess > 0) for (const old of [...this.delivered].slice(0, excess)) this.delivered.delete(old);
+    this.trim(this.delivered);
   }
 
-  /** The delivery failed: a later catch-up may try again. */
+  /**
+   * The delivery failed. The message can be claimed again, but a catch-up leaves it out: the send may
+   * have arrived after all, so whether to send it again is up to its author.
+   */
   release(id: string): void {
     this.pending.delete(id);
+    this.failed.add(id);
+    this.trim(this.failed);
+  }
+
+  hasFailed(id: string): boolean {
+    return this.failed.has(id);
   }
 
   /** When the oldest message still on its way was sent, or null. */
@@ -45,5 +56,10 @@ export class DeliveryLedger {
   /** Delivered ids, oldest first. */
   ids(): string[] {
     return [...this.delivered];
+  }
+
+  private trim(ids: Set<string>): void {
+    const excess = ids.size - this.limit;
+    if (excess > 0) for (const old of [...ids].slice(0, excess)) ids.delete(old);
   }
 }

@@ -96,8 +96,8 @@ export function createBridge({ cfg, env, replyCommand }: BridgeOptions): Bridge 
       log.info(skipLogLine(msg.id, msg.author.id, msg.channelId, decision.reason));
       return;
     }
-    // deliver handles a failure of Orca itself; this is for anything unexpected, such as an error before the queue.
-    deliver(msg, selfId, decision.reason, false).catch((err: Error) => fail(msg, String(err)));
+    // void: deliver handles every failure itself.
+    void deliver(msg, selfId, decision.reason, false);
   };
 
   /** Runs beside the queue: later messages must not wait for this turn to end. */
@@ -121,7 +121,12 @@ export function createBridge({ cfg, env, replyCommand }: BridgeOptions): Bridge 
     if (cfg.reactOnFailure) await msg.react("⚠️").catch(() => {});
   };
 
-  const deliver = async (msg: Message, selfId: string, reason: FilterDecision["reason"], delayed: boolean): Promise<void> => {
+  /** Resolves when the message was delivered or has failed. Live and missed messages fail the same way. */
+  const deliver = (msg: Message, selfId: string, reason: FilterDecision["reason"], delayed: boolean): Promise<void> =>
+    // forward handles a failure of Orca itself; this is for anything unexpected, such as an error before the queue.
+    forward(msg, selfId, reason, delayed).catch((err: Error) => fail(msg, String(err)));
+
+  const forward = async (msg: Message, selfId: string, reason: FilterDecision["reason"], delayed: boolean): Promise<void> => {
     if (!ledger.claim(msg.id, msg.createdTimestamp)) {
       log.info(skipLogLine(msg.id, msg.author.id, msg.channelId, "already delivered"));
       return;
