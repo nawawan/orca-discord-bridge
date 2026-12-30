@@ -27,8 +27,8 @@ export type CreateAutomationResponse = OrcaResponse<{ automation?: { id: string 
 /** `orca automations run --json` */
 export type RunAutomationResponse = OrcaResponse<{ runId?: string; run?: { id: string } }>;
 
-/** Every status an automation run can have. */
-export const RunStatus = {
+/** Orca's own status of an automation run, as `orca automations runs` prints it. For the new chat, see ChatCreationState. */
+export const AutomationRunStatus = {
   Pending: "pending",
   Dispatching: "dispatching",
   Dispatched: "dispatched",
@@ -42,24 +42,24 @@ export const RunStatus = {
   Failed: "failed",
   Cancelled: "cancelled",
 } as const;
-export type RunStatus = (typeof RunStatus)[keyof typeof RunStatus];
+export type AutomationRunStatus = (typeof AutomationRunStatus)[keyof typeof AutomationRunStatus];
 
 /** The run is over and did not succeed. */
-const FAILED_RUN_STATUSES: readonly RunStatus[] = [
-  RunStatus.DispatchFailed,
-  RunStatus.SkippedPrecheck,
-  RunStatus.SkippedMissed,
-  RunStatus.SkippedUnavailable,
-  RunStatus.SkippedNeedsInteractiveAuth,
-  RunStatus.Failed,
-  RunStatus.Cancelled,
+const FAILED_AUTOMATION_RUN_STATUSES: readonly AutomationRunStatus[] = [
+  AutomationRunStatus.DispatchFailed,
+  AutomationRunStatus.SkippedPrecheck,
+  AutomationRunStatus.SkippedMissed,
+  AutomationRunStatus.SkippedUnavailable,
+  AutomationRunStatus.SkippedNeedsInteractiveAuth,
+  AutomationRunStatus.Failed,
+  AutomationRunStatus.Cancelled,
 ];
 
 /** `orca automations runs --json` */
 export type ListRunsResponse = OrcaResponse<{ runs: AutomationRunRow[] }>;
 export type AutomationRunRow = {
   id: string;
-  status: RunStatus;
+  status: AutomationRunStatus;
   /** Not set until the run has opened its chat. */
   chatSessionId?: string | null;
   /** Why the run failed, as text. null if it did not. */
@@ -126,30 +126,30 @@ export function pickRunId(stdout: string): string | null {
   return typeof id === "string" ? id : null;
 }
 
-/** What a run means for the chat it should open. */
-export const RunStateKind = {
+/** How far the bridge is with creating a chat. Worked out from the run's chat id and AutomationRunStatus; Orca never sends it. */
+export const ChatCreationState = {
   Pending: "pending",
   Ready: "ready",
   Failed: "failed",
 } as const;
-export type RunStateKind = (typeof RunStateKind)[keyof typeof RunStateKind];
+export type ChatCreationState = (typeof ChatCreationState)[keyof typeof ChatCreationState];
 
-export type RunState =
-  | { state: typeof RunStateKind.Pending }
-  | { state: typeof RunStateKind.Ready; chatId: string }
-  | { state: typeof RunStateKind.Failed; error: string };
+export type ChatCreation =
+  | { state: typeof ChatCreationState.Pending }
+  | { state: typeof ChatCreationState.Ready; chatId: string }
+  | { state: typeof ChatCreationState.Failed; error: string };
 
-/** Find one run in `orca automations runs --id <automation> --json`. Pure function. */
-export function pickRunChat(stdout: string, runId: string): RunState {
+/** Tell from one run in `orca automations runs --id <automation> --json` how its chat is coming along. Pure function. */
+export function pickChatCreation(stdout: string, runId: string): ChatCreation {
   const runs = parseResult<ListRunsResponse>(stdout)?.runs;
-  if (!Array.isArray(runs)) return { state: RunStateKind.Pending };
+  if (!Array.isArray(runs)) return { state: ChatCreationState.Pending };
   const run = runs.find((r) => r.id === runId);
-  if (!run) return { state: RunStateKind.Pending };
-  if (typeof run.chatSessionId === "string" && run.chatSessionId) return { state: RunStateKind.Ready, chatId: run.chatSessionId };
-  if (FAILED_RUN_STATUSES.includes(run.status)) {
-    return { state: RunStateKind.Failed, error: `automation run ${String(run.status)}${run.error ? `: ${JSON.stringify(run.error).slice(0, 200)}` : ""}` };
+  if (!run) return { state: ChatCreationState.Pending };
+  if (typeof run.chatSessionId === "string" && run.chatSessionId) return { state: ChatCreationState.Ready, chatId: run.chatSessionId };
+  if (FAILED_AUTOMATION_RUN_STATUSES.includes(run.status)) {
+    return { state: ChatCreationState.Failed, error: `automation run ${String(run.status)}${run.error ? `: ${JSON.stringify(run.error).slice(0, 200)}` : ""}` };
   }
-  return { state: RunStateKind.Pending };
+  return { state: ChatCreationState.Pending };
 }
 
 export type CreateChatDeps = {
@@ -184,9 +184,9 @@ export async function createChat(cfg: OrcaConfig, title: string, intro: string, 
     const deadline = now() + timeoutMs;
     while (!chatId) {
       const runs = await run(o(["automations", "runs", "--id", automationId, "--limit", "5"]), timeoutMs);
-      const st: RunState = runs.ok ? pickRunChat(runs.stdout, runId) : { state: RunStateKind.Pending };
-      if (st.state === RunStateKind.Ready) chatId = st.chatId;
-      else if (st.state === RunStateKind.Failed) throw new Error(st.error);
+      const st: ChatCreation = runs.ok ? pickChatCreation(runs.stdout, runId) : { state: ChatCreationState.Pending };
+      if (st.state === ChatCreationState.Ready) chatId = st.chatId;
+      else if (st.state === ChatCreationState.Failed) throw new Error(st.error);
       else if (now() >= deadline) throw new Error(`the automation run did not open a chat within ${cfg.orca.timeoutSeconds}s`);
       else await sleep(pollMs);
     }
