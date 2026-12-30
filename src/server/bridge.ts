@@ -14,7 +14,7 @@ import { failureNotice, NoticeLimiter } from "../domain/turn-failure.js";
 import { createChat, resolveDefaultChat } from "../orca/chats.js";
 import { childEnv, runOrca, type Env, type OrcaRunner } from "../orca/runner.js";
 import { sendToChat } from "../orca/send.js";
-import { followTurn } from "../orca/turn.js";
+import { followTurn, TurnState } from "../orca/turn.js";
 import { ChatStore } from "../platform/chat-store.js";
 import type { BridgeConfig } from "../platform/config.js";
 import { gatewayStatePath, readGatewayState, writeGatewayState } from "../platform/gateway-state.js";
@@ -102,8 +102,8 @@ export function createBridge({ cfg, env, replyCommand }: BridgeOptions): Bridge 
   /** Runs beside the queue: later messages must not wait for this turn to end. */
   const reportTurnFailure = async (msg: Message, chatId: string, requestId: string): Promise<void> => {
     const end = await followTurn(cfg, chatId, requestId, msg.id, { run });
-    if (stopping || end.state === "answered") return;
-    if (end.state === "untracked") {
+    if (stopping || end.state === TurnState.Answered) return;
+    if (end.state === TurnState.Untracked) {
       log.warn(`cannot tell how the turn for message ${msg.id} ended: ${end.why}`);
       return;
     }

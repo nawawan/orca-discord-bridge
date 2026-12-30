@@ -48,6 +48,8 @@ describe("parseWait", () => {
     [{ status: "done", turn: "own", outcome: "cancellation" }, { state: "stopped", shared: false }],
     [{ status: "refused", reason: "rejected_before_turn" }, { state: "failed", shared: false }],
     [{ status: "unproven", reason: "interrupted" }, { state: "failed", shared: false }],
+    [{ status: "unproven", reason: "unverifiable" }, { state: "failed", shared: false }],
+    [{ status: "unproven", reason: "unread" }, { state: "unreadable", why: "unproven unread" }],
     [{ status: "unproven", reason: "superseded" }, { state: "untracked", why: "unproven superseded" }],
     [{ status: "unproven", reason: "host_stopped" }, { state: "unreadable", why: "unproven host_stopped" }],
     [{ status: "fenced", reason: "context_replaced" }, { state: "untracked", why: "fenced context_replaced" }],

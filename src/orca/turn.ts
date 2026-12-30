@@ -1,4 +1,4 @@
-import { classifyError, type FailureReason } from "../domain/turn-failure.js";
+import { classifyError, FailureReason } from "../domain/turn-failure.js";
 import { bareChatId, parseResult } from "./chats.js";
 import type { OrcaConfig } from "./config.js";
 import { describeFailure, type OrcaCommand, type OrcaResponse, type OrcaRunner } from "./runner.js";
@@ -18,35 +18,90 @@ export type SendResponse = OrcaResponse<{
   receipt: { orcaSessionId: string; requestId: string; delivery: "admitted_queued" | "admitted_submitted" };
 }>;
 
+export const WaitStatus = {
+  Done: "done",
+  TimedOut: "timed_out",
+  Refused: "refused",
+  Unproven: "unproven",
+  Fenced: "fenced",
+} as const;
+export type WaitStatus = (typeof WaitStatus)[keyof typeof WaitStatus];
+
+/** Whether this message opened the turn, or joined one another message opened. */
+export const WaitTurn = {
+  Own: "own",
+  Shared: "shared",
+} as const;
+export type WaitTurn = (typeof WaitTurn)[keyof typeof WaitTurn];
+
+export const WaitOutcome = {
+  Success: "success",
+  Failure: "failure",
+  Cancellation: "cancellation",
+} as const;
+export type WaitOutcome = (typeof WaitOutcome)[keyof typeof WaitOutcome];
+
+/** What a running turn needs a person for. */
+export const WaitBlocker = {
+  Permission: "permission",
+  Question: "question",
+} as const;
+export type WaitBlocker = (typeof WaitBlocker)[keyof typeof WaitBlocker];
+
+/** The reasons of an unproven wait that are told apart here; Orca has more. */
+export const UnprovenReason = {
+  Interrupted: "interrupted",
+  Unverifiable: "unverifiable",
+  Unread: "unread",
+  HostStopped: "host_stopped",
+} as const;
+export type UnprovenReason = (typeof UnprovenReason)[keyof typeof UnprovenReason];
+
 /** `orca agent wait --json` */
 export type WaitResponse = OrcaResponse<WaitResult>;
 export type WaitResult = {
   requestId: string;
   /** Missing when Orca has no receipt for the request. */
   orcaSessionId?: string;
-  status: "done" | "timed_out" | "refused" | "unproven" | "fenced";
-  /** Only when done: whether another message opened the turn. */
-  turn?: "own" | "shared";
+  status: WaitStatus;
   /** Only when done. */
-  outcome?: "success" | "failure" | "cancellation";
+  turn?: WaitTurn;
+  /** Only when done. */
+  outcome?: WaitOutcome;
   /** Only when timed out. */
   stage?: "queued" | "submitted" | "turn_running";
   /** Only when timed out while the turn waits for a person. */
-  blockedOn?: "permission" | "question";
-  /** Only when refused, unproven or fenced, e.g. "interrupted". */
+  blockedOn?: WaitBlocker;
+  /** Only when refused, unproven (see UnprovenReason) or fenced. */
   reason?: string;
   /** Only when refused, and not always then. */
   message?: string;
 };
 
+export const EntryKind = {
+  Message: "message",
+  Error: "error",
+  Tool: "tool",
+  Approval: "approval",
+  Question: "question",
+} as const;
+export type EntryKind = (typeof EntryKind)[keyof typeof EntryKind];
+
+export const EntryRole = {
+  User: "user",
+  Assistant: "assistant",
+  System: "system",
+} as const;
+export type EntryRole = (typeof EntryRole)[keyof typeof EntryRole];
+
 /** `orca agent read --json`, for a chat */
 export type ReadResponse = OrcaResponse<{ orcaSessionId: string; kind: "chat"; entries: ChatEntry[]; limited: boolean }>;
 /** One item of the chat's history. `shortened` is set when Orca cut the entry. */
 export type ChatEntry = { shortened?: boolean } & (
-  | { kind: "message"; role: "user" | "assistant" | "system"; text: string }
-  | { kind: "error"; text: string }
-  | { kind: "tool"; name: string; state: string }
-  | { kind: "approval" | "question"; text: string; pending: boolean }
+  | { kind: typeof EntryKind.Message; role: EntryRole; text: string }
+  | { kind: typeof EntryKind.Error; text: string }
+  | { kind: typeof EntryKind.Tool; name: string; state: string }
+  | { kind: typeof EntryKind.Approval | typeof EntryKind.Question; text: string; pending: boolean }
 );
 
 /** Pick the request id out of `orca agent send --json`. Pure function. */
@@ -55,41 +110,55 @@ export function pickRequestId(stdout: string): string | null {
   return typeof requestId === "string" ? requestId : null;
 }
 
-export type WaitState =
-  | { state: "answered" }
-  | { state: "failed"; shared: boolean }
-  | { state: "stopped"; shared: boolean }
-  | { state: "running"; question: boolean }
+/** How a turn stands, as far as Orca tells. */
+export const TurnState = {
+  Answered: "answered",
+  Failed: "failed",
+  /** Someone stopped it. */
+  Stopped: "stopped",
+  Running: "running",
   /** Orca will never say how it ended, or it was taken over by something the person did. */
-  | { state: "untracked"; why: string }
+  Untracked: "untracked",
   /** No usable answer this time; asking again may help. */
-  | { state: "unreadable"; why: string };
+  Unreadable: "unreadable",
+} as const;
+export type TurnState = (typeof TurnState)[keyof typeof TurnState];
+
+export type WaitState =
+  | { state: typeof TurnState.Answered }
+  | { state: typeof TurnState.Failed; shared: boolean }
+  | { state: typeof TurnState.Stopped; shared: boolean }
+  | { state: typeof TurnState.Running; question: boolean }
+  | { state: typeof TurnState.Untracked; why: string }
+  | { state: typeof TurnState.Unreadable; why: string };
+
+const NO_RESULT = "no result";
 
 /** Read the output of `orca agent wait --json`, whose exit code is not 0 for most states. Pure function. */
 export function parseWait(stdout: string): WaitState {
   const r = parseResult<WaitResponse>(stdout);
   const why = [r?.status, r?.outcome ?? r?.reason].filter((v) => typeof v === "string").join(" ");
   switch (r?.status) {
-    case "done": {
-      const shared = r.turn === "shared";
-      if (r.outcome === "success") return { state: "answered" };
-      if (r.outcome === "failure") return { state: "failed", shared };
-      if (r.outcome === "cancellation") return { state: "stopped", shared };
-      return { state: "untracked", why };
+    case WaitStatus.Done: {
+      const shared = r.turn === WaitTurn.Shared;
+      if (r.outcome === WaitOutcome.Success) return { state: TurnState.Answered };
+      if (r.outcome === WaitOutcome.Failure) return { state: TurnState.Failed, shared };
+      if (r.outcome === WaitOutcome.Cancellation) return { state: TurnState.Stopped, shared };
+      return { state: TurnState.Untracked, why };
     }
-    case "timed_out":
-      return { state: "running", question: r.blockedOn === "question" };
-    case "refused":
-      return { state: "failed", shared: false };
-    case "unproven":
+    case WaitStatus.TimedOut:
+      return { state: TurnState.Running, question: r.blockedOn === WaitBlocker.Question };
+    case WaitStatus.Refused:
+      return { state: TurnState.Failed, shared: false };
+    case WaitStatus.Unproven:
       // The agent died in the middle of the turn, or Orca lost sight of it: no answer is coming.
-      if (r.reason === "interrupted" || r.reason === "unverifiable") return { state: "failed", shared: false };
-      if (r.reason === "unread" || r.reason === "host_stopped") return { state: "unreadable", why };
-      return { state: "untracked", why };
-    case "fenced":
-      return { state: "untracked", why };
+      if (r.reason === UnprovenReason.Interrupted || r.reason === UnprovenReason.Unverifiable) return { state: TurnState.Failed, shared: false };
+      if (r.reason === UnprovenReason.Unread || r.reason === UnprovenReason.HostStopped) return { state: TurnState.Unreadable, why };
+      return { state: TurnState.Untracked, why };
+    case WaitStatus.Fenced:
+      return { state: TurnState.Untracked, why };
     default:
-      return { state: "unreadable", why: why || "no result" };
+      return { state: TurnState.Unreadable, why: why || NO_RESULT };
   }
 }
 
@@ -106,30 +175,30 @@ const textOf = (e: ChatEntry | undefined) => (e && "text" in e && typeof e.text 
  */
 export function pickTurnError(stdout: string, marker: string): string {
   const entries = parseEntries(stdout);
-  const isUser = (e: ChatEntry) => e.kind === "message" && e.role === "user";
+  const isUser = (e: ChatEntry) => e.kind === EntryKind.Message && e.role === EntryRole.User;
   const start = entries.findIndex((e) => isUser(e) && textOf(e).includes(marker));
   if (start < 0) return "";
   const after = entries.slice(start + 1);
-  const first = after.findIndex((e) => e.kind === "error");
+  const first = after.findIndex((e) => e.kind === EntryKind.Error);
   if (first < 0) return "";
   const rest = after.slice(first);
   const next = rest.findIndex(isUser);
   return rest
     .slice(0, next < 0 ? undefined : next)
-    .filter((e) => e.kind === "error")
+    .filter((e) => e.kind === EntryKind.Error)
     .map(textOf)
     .join("\n");
 }
 
 /** The question the chat is waiting on, from `orca agent read --json`. Pure function. */
 export function pickPendingQuestion(stdout: string): string {
-  return textOf(parseEntries(stdout).filter((e) => e.kind === "question" && e.pending === true).at(-1));
+  return textOf(parseEntries(stdout).filter((e) => e.kind === EntryKind.Question && e.pending === true).at(-1));
 }
 
 export type TurnEnd =
-  | { state: "answered" }
-  | { state: "failed"; reason: FailureReason; shared: boolean }
-  | { state: "untracked"; why: string };
+  | { state: typeof TurnState.Answered }
+  | { state: typeof TurnState.Failed; reason: FailureReason; shared: boolean }
+  | { state: typeof TurnState.Untracked; why: string };
 
 export type FollowDeps = {
   run: OrcaRunner;
@@ -160,23 +229,23 @@ export async function followTurn(
   while (now() < deadline) {
     const res = await run(o(["wait", requestId, "--timeout", String(WAIT_SECONDS)]), WAIT_SECONDS * 1000 + WAIT_GRACE_MS);
     const st = parseWait(res.stdout);
-    if (st.state === "answered" || st.state === "untracked") return st;
-    if (st.state === "stopped") return { state: "failed", reason: "stopped", shared: st.shared };
-    if (st.state === "failed") {
-      return { state: "failed", reason: classifyError(pickTurnError(await readChat(), marker)), shared: st.shared };
+    if (st.state === TurnState.Answered || st.state === TurnState.Untracked) return st;
+    if (st.state === TurnState.Stopped) return { state: TurnState.Failed, reason: FailureReason.Stopped, shared: st.shared };
+    if (st.state === TurnState.Failed) {
+      return { state: TurnState.Failed, reason: classifyError(pickTurnError(await readChat(), marker)), shared: st.shared };
     }
-    if (st.state === "running") {
+    if (st.state === TurnState.Running) {
       unreadable = 0;
-      if (st.question && classifyError(pickPendingQuestion(await readChat())) === "safeguard") {
-        return { state: "failed", reason: "safeguard-question", shared: false };
+      if (st.question && classifyError(pickPendingQuestion(await readChat())) === FailureReason.Safeguard) {
+        return { state: TurnState.Failed, reason: FailureReason.SafeguardQuestion, shared: false };
       }
       continue;
     }
     unreadable += 1;
     if (unreadable >= MAX_UNREADABLE) {
-      return { state: "untracked", why: st.why === "no result" ? describeFailure(res) : st.why };
+      return { state: TurnState.Untracked, why: st.why === NO_RESULT ? describeFailure(res) : st.why };
     }
     await sleep(RETRY_MS);
   }
-  return { state: "untracked", why: "still running after 24 h" };
+  return { state: TurnState.Untracked, why: "still running after 24 h" };
 }
