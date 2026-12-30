@@ -92,7 +92,15 @@ export function pickRunChat(stdout: string, runId: string): RunState {
   const run = (runs as { id?: unknown; status?: unknown; chatSessionId?: unknown; error?: unknown }[]).find((r) => r.id === runId);
   if (!run) return { state: "pending" };
   if (typeof run.chatSessionId === "string" && run.chatSessionId) return { state: "ready", chatId: run.chatSessionId };
-  if (run.status === "failed" || run.status === "cancelled" || run.status === "skipped_precheck") {
+  if (
+    run.status === "failed" ||
+    run.status === "cancelled" ||
+    run.status === "dispatch_failed" ||
+    run.status === "skipped_precheck" ||
+    run.status === "skipped_missed" ||
+    run.status === "skipped_unavailable" ||
+    run.status === "skipped_needs_interactive_auth"
+  ) {
     return { state: "failed", error: `automation run ${String(run.status)}${run.error ? `: ${JSON.stringify(run.error).slice(0, 200)}` : ""}` };
   }
   return { state: "pending" };
