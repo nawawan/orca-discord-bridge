@@ -5,7 +5,6 @@ import { catchUpGap, historyStart, selectMissed, type Gap } from "../domain/catc
 import { formatDuration } from "../domain/duration.js";
 import type { DeliveryLedger } from "../domain/delivery-ledger.js";
 import type { FilterConfig, FilterDecision } from "../domain/filter.js";
-import type { Thrown } from "../domain/thrown.js";
 
 /** Waits before asking Discord again after a temporary failure to read the history. */
 export const HISTORY_RETRY_MS = [30_000, 60_000, 120_000, 300_000];
@@ -100,7 +99,7 @@ export class CatchUp {
   private async run(gap: Gap, selfId: string, generation: number): Promise<boolean> {
     const { log, retryMs = HISTORY_RETRY_MS } = this.deps;
     for (const wait of [...retryMs, null]) {
-      const errors = await this.runOnce(gap, selfId, generation).catch((err: Thrown) => [String(err)]);
+      const errors = await this.runOnce(gap, selfId, generation).catch((err: Error) => [String(err)]);
       if (generation !== this.generation) return false;
       this.releaseHeld();
       if (errors.length === 0) return true;

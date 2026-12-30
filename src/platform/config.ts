@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import type { JsonObject, JsonValue } from "../domain/json.js";
 import { DM_KEY, type UnmappedPolicy } from "../domain/routing.js";
 
 export const DEFAULT_ORCA_BIN = "/Applications/Orca.app/Contents/Resources/bin/orca";
@@ -90,6 +89,11 @@ export type BridgeConfig = {
   };
 };
 
+type Section = "orca" | "listen" | "typing" | "token" | "log";
+
+/** What config.json holds: the same settings, each of which may be left out. */
+export type ConfigFile = Partial<Omit<BridgeConfig, Section>> & { [S in Section]?: Partial<BridgeConfig[S]> };
+
 export const DEFAULT_CONFIG: BridgeConfig = {
   orca: {
     bot: "alice",
@@ -120,32 +124,34 @@ const BOT_NAME = /^[A-Za-z0-9._-]+$/;
 
 export class ConfigError extends Error {}
 
-function isObject(v: JsonValue | undefined): v is JsonObject {
+// The types below say what the file should hold. Nothing guarantees that it does, so every value is checked.
+
+function isObject<T extends object>(v: T | null | undefined): v is T {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-function pick<T extends JsonValue>(src: JsonObject, key: string, fallback: T, check: (v: JsonValue) => boolean, what: string): T {
+function pick<S extends object, K extends keyof S, T extends S[K]>(src: S, key: K, fallback: T, check: (v: T) => boolean, what: string): T {
   if (!(key in src) || src[key] === undefined) return fallback;
-  const v = src[key];
+  const v = src[key] as T;
   if (!check(v)) throw new ConfigError(`config: "${what}" is invalid`);
-  return v as T;
+  return v;
 }
 
-const isBool = (v: JsonValue) => typeof v === "boolean";
-const isStr = (v: JsonValue | undefined) => typeof v === "string" && v.length > 0;
-const isPosNum = (v: JsonValue) => typeof v === "number" && Number.isFinite(v) && v > 0;
-const isNonNegNum = (v: JsonValue) => typeof v === "number" && Number.isFinite(v) && v >= 0;
-const isPosInt = (v: JsonValue) => Number.isInteger(v) && (v as number) > 0;
-const isChatMap = (v: JsonValue) =>
+const isBool = (v: boolean) => typeof v === "boolean";
+const isStr = (v: string | null) => typeof v === "string" && v.length > 0;
+const isPosNum = (v: number) => typeof v === "number" && Number.isFinite(v) && v > 0;
+const isNonNegNum = (v: number) => typeof v === "number" && Number.isFinite(v) && v >= 0;
+const isPosInt = (v: number) => Number.isInteger(v) && v > 0;
+const isChatMap = (v: Record<string, string>) =>
   isObject(v) && Object.entries(v).every(([k, c]) => (k === DM_KEY || SNOWFLAKE.test(k)) && isStr(c));
-const isSnowflakeList = (v: JsonValue) => Array.isArray(v) && v.every((x) => typeof x === "string" && SNOWFLAKE.test(x));
+const isSnowflakeList = (v: string[]) => Array.isArray(v) && v.every((x) => typeof x === "string" && SNOWFLAKE.test(x));
 
 function expandHome(p: string): string {
   return p === "~" || p.startsWith("~/") ? join(homedir(), p.slice(1)) : p;
 }
 
 /** Validate a parsed JSON object and merge it over the defaults. */
-export function parseConfig(raw: JsonValue): BridgeConfig {
+export function parseConfig(raw: ConfigFile | null): BridgeConfig {
   if (!isObject(raw)) throw new ConfigError("config: top level must be an object");
   if (isObject(raw.token)) {
     for (const tk of Object.keys(raw.token)) {
@@ -165,7 +171,7 @@ export function parseConfig(raw: JsonValue): BridgeConfig {
 
   const cfg: BridgeConfig = {
     orca: {
-      bot: pick(orcaRaw, "bot", d.orca.bot, (v) => isStr(v) && BOT_NAME.test(v as string), "orca.bot"),
+      bot: pick(orcaRaw, "bot", d.orca.bot, (v) => isStr(v) && BOT_NAME.test(v), "orca.bot"),
       chat: pick(orcaRaw, "chat", d.orca.chat, (v) => v === null || isStr(v), "orca.chat"),
       channelChats: { ...pick(orcaRaw, "channelChats", d.orca.channelChats, isChatMap, "orca.channelChats") },
       unmappedChannels: pick(orcaRaw, "unmappedChannels", d.orca.unmappedChannels, (v) => v === "new-chat" || v === "default", "orca.unmappedChannels"),
@@ -219,9 +225,9 @@ export function loadConfig(path: string): BridgeConfig {
   } catch {
     throw new ConfigError(`config: cannot read ${path} (copy config.example.json to config.json)`);
   }
-  let json: JsonValue;
+  let json: ConfigFile | null;
   try {
-    json = JSON.parse(text) as JsonValue;
+    json = JSON.parse(text) as ConfigFile | null;
   } catch {
     throw new ConfigError(`config: ${path} is not valid JSON`);
   }

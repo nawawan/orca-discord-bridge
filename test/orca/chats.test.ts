@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
-import type { JsonValue } from "../../src/domain/json.js";
-import { createChat, pickHomeChat, pickRunChat } from "../../src/orca/chats.js";
+import {
+  createChat,
+  pickHomeChat,
+  pickRunChat,
+  type ChatRow,
+  type CreateAutomationResponse,
+  type ListRunsResponse,
+  type RunAutomationResponse,
+} from "../../src/orca/chats.js";
 import type { OrcaCommand, OrcaResult } from "../../src/orca/runner.js";
 import { makeConfig } from "../helpers.js";
 
 describe("pickHomeChat", () => {
-  const out = (chats: JsonValue[]) => JSON.stringify({ ok: true, result: { bot: "alice", chats } });
+  const out = (chats: ChatRow[]) => JSON.stringify({ ok: true, result: { bot: "alice", chats } });
 
   it("picks the open owner Home Chat", () => {
     expect(
@@ -20,13 +27,18 @@ describe("pickHomeChat", () => {
   });
 
   it("returns null when there is no open Home Chat or the output is not JSON", () => {
-    expect(pickHomeChat(out([{ id: "x", home: false }]))).toBeNull();
+    expect(pickHomeChat(out([{ id: "x", home: false, closed: false }]))).toBeNull();
     expect(pickHomeChat("not json")).toBeNull();
   });
 });
 
 describe("createChat", () => {
-  const ok = (result: JsonValue): OrcaResult => ({ ok: true, code: 0, stdout: JSON.stringify({ ok: true, result }), stderr: "" });
+  type FakeResult =
+    | CreateAutomationResponse["result"]
+    | RunAutomationResponse["result"]
+    | ListRunsResponse["result"]
+    | { applied: boolean; removed: boolean };
+  const ok = (result: FakeResult): OrcaResult => ({ ok: true, code: 0, stdout: JSON.stringify({ ok: true, result }), stderr: "" });
   const cfg = makeConfig({ orca: { timeoutSeconds: 5 } });
 
   function fakeOrca(runsReplies: OrcaResult[], overrides: Partial<Record<string, OrcaResult>> = {}) {
@@ -80,7 +92,7 @@ describe("createChat", () => {
 
   it("a rename failure only warns", async () => {
     const warnings: string[] = [];
-    const { run } = fakeOrca([ok({ runs: [{ id: "run-1", chatSessionId: "abc" }] })], {
+    const { run } = fakeOrca([ok({ runs: [{ id: "run-1", status: "running", chatSessionId: "abc" }] })], {
       "chat rename": { ok: false, code: 1, stdout: "", stderr: "denied" },
     });
     expect(await createChat(cfg, "t", "i", { run, warn: (m) => warnings.push(m) })).toBe("chat:abc");

@@ -1,4 +1,3 @@
-import type { Thrown } from "../domain/thrown.js";
 import type { RotatingLogFile } from "./log-file.js";
 
 const secrets = new Set<string>();
@@ -16,8 +15,7 @@ export function redact(text: string): string {
   return out.replace(/[A-Za-z0-9_-]{23,28}\.[A-Za-z0-9_-]{6,7}\.[A-Za-z0-9_-]{27,40}/g, "[REDACTED]");
 }
 
-/** Text, or something that was thrown. */
-type LogArg = Thrown;
+type LogArg = string | Error;
 
 function fmt(args: LogArg[]): string {
   return redact(

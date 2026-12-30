@@ -1,11 +1,10 @@
-import type { JsonObject } from "../src/domain/json.js";
-import { parseConfig, type BridgeConfig } from "../src/platform/config.js";
+import { parseConfig, type BridgeConfig, type ConfigFile } from "../src/platform/config.js";
 
 export const OWNER = "123456789012345678";
 export const SELF = "111111111111111111";
 export const STRANGER = "222222222222222222";
 
-export function makeConfig(overrides: JsonObject = {}): BridgeConfig {
+export function makeConfig(overrides: ConfigFile = {}): BridgeConfig {
   return parseConfig({ allowedUserIds: [OWNER], ...overrides });
 }
 
