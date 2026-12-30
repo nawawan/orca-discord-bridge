@@ -7,6 +7,7 @@ import {
   type CreateAutomationResponse,
   type ListRunsResponse,
   type RunAutomationResponse,
+  type RunStatus,
 } from "../../src/orca/chats.js";
 import type { OrcaCommand, OrcaResult } from "../../src/orca/runner.js";
 import { makeConfig } from "../helpers.js";
@@ -76,7 +77,7 @@ describe("createChat", () => {
     expect(calls.at(-1)!.slice(0, 2)).toEqual(["automations", "remove"]);
   });
 
-  it.each(["dispatch_failed", "skipped_precheck", "skipped_missed", "skipped_unavailable", "skipped_needs_interactive_auth"])(
+  it.each<RunStatus>(["dispatch_failed", "skipped_precheck", "skipped_missed", "skipped_unavailable", "skipped_needs_interactive_auth"])(
     "gives up at once with the reason when the run ends as %s",
     async (status) => {
       let t = 0;
@@ -90,7 +91,7 @@ describe("createChat", () => {
     },
   );
 
-  it.each(["pending", "dispatching", "dispatched"])("keeps waiting while the run is %s", (status) => {
+  it.each<RunStatus>(["pending", "dispatching", "dispatched"])("keeps waiting while the run is %s", (status) => {
     const stdout = JSON.stringify({ result: { runs: [{ id: "r", status, chatSessionId: null, error: null }] } });
     expect(pickRunChat(stdout, "r")).toEqual({ state: "pending" });
   });
