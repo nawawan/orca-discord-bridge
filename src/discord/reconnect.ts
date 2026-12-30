@@ -34,7 +34,7 @@ export class ReconnectBackoff {
   buildStrategy(manager: WebSocketManager): SimpleShardingStrategy {
     const strategy = new SimpleShardingStrategy(manager);
     const { options } = manager;
-    const retrieve = options.retrieveSessionInfo;
+    const retrieve = options.retrieveSessionInfo.bind(options);
     options.retrieveSessionInfo = async (shardId) => {
       // Also called for every heartbeat and event; the shard is idle only when it is about to connect.
       const status = (await strategy.fetchStatus()).get(shardId);
