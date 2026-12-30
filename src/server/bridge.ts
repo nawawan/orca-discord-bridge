@@ -96,7 +96,8 @@ export function createBridge({ cfg, env, replyCommand }: BridgeOptions): Bridge 
       log.info(skipLogLine(msg.id, msg.author.id, msg.channelId, decision.reason));
       return;
     }
-    deliver(msg, selfId, decision.reason, false);
+    // deliver handles a failure of Orca itself; this is for anything unexpected, such as an error before the queue.
+    deliver(msg, selfId, decision.reason, false).catch((err: Error) => fail(msg, String(err)));
   };
 
   /** Runs beside the queue: later messages must not wait for this turn to end. */
@@ -113,6 +114,13 @@ export function createBridge({ cfg, env, replyCommand }: BridgeOptions): Bridge 
     await postReply(discordToken, msg.channelId, msg.id, failureNotice(end.reason));
   };
 
+  const fail = async (msg: Message, error: string): Promise<void> => {
+    log.error(`delivery to Orca failed for message ${msg.id}: ${error}`);
+    ledger.release(msg.id);
+    typing.stop(msg.channelId);
+    if (cfg.reactOnFailure) await msg.react("⚠️").catch(() => {});
+  };
+
   const deliver = async (msg: Message, selfId: string, reason: FilterDecision["reason"], delayed: boolean): Promise<void> => {
     if (!ledger.claim(msg.id, msg.createdTimestamp)) {
       log.info(skipLogLine(msg.id, msg.author.id, msg.channelId, "already delivered"));
@@ -127,12 +135,6 @@ export function createBridge({ cfg, env, replyCommand }: BridgeOptions): Bridge 
 
     const route = toRoute(msg, fwd);
     await queue.run(routeKey(route), async () => {
-      const fail = async (error: string) => {
-        log.error(`delivery to Orca failed for message ${msg.id}: ${error}`);
-        ledger.release(msg.id);
-        typing.stop(msg.channelId);
-        if (cfg.reactOnFailure) await msg.react("⚠️").catch(() => {});
-      };
       try {
         const target = await router.resolve(route);
         if (target.source === "created") log.info(`created chat ${target.chat} for channel ${routeKey(route)}`);
@@ -150,10 +152,10 @@ export function createBridge({ cfg, env, replyCommand }: BridgeOptions): Bridge 
               log.error(`could not report the failed turn for message ${msg.id}:`, err));
           }
         } else {
-          await fail(res.error);
+          await fail(msg, res.error);
         }
       } catch (err) {
-        await fail(err instanceof Error ? err.message : String(err));
+        await fail(msg, err instanceof Error ? err.message : String(err));
       }
     });
   };

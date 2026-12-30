@@ -14,7 +14,7 @@ async function refusingGateway() {
 describe("ReconnectBackoff", () => {
   it("waits before every reconnect of the real gateway client, longer each time, until stopped", async () => {
     const { url, server } = await refusingGateway();
-    const delay = vi.fn((_attempt: number) => 10);
+    const delay = vi.fn<(attempt: number) => number>(() => 10);
     const onAttempt = vi.fn();
     const backoff = new ReconnectBackoff(onAttempt, delay);
     const info = { url, shards: 1, session_start_limit: { total: 1, remaining: 1, reset_after: 60_000, max_concurrency: 1 } };

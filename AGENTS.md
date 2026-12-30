@@ -27,8 +27,13 @@ cli → server → discord / orca / platform → domain
 - The variable of a `catch` clause is `unknown` by the compiler's rule: do not annotate it, narrow it with `instanceof`.
 - Do not repeat enumerated string literals in code: define them in one `as const` object `X`, not an `enum`, and derive
   `type X = (typeof X)[keyof typeof X]`. Fixtures of outside data in tests keep the raw strings, to catch a wrong value.
+- A promise that is not awaited and can fail needs a `.catch` that handles the failure. Use `void` only when it is known
+  that a failure cannot happen or cannot matter, and say why in a comment.
 - Do not combine a `for` statement with a prefix increment (`++i`). Prefer `for...of` or array methods.
 
 ## Checks
 
-`npm run typecheck`, `npm test` and `npm run build` must all pass.
+`npm run typecheck`, `npm run lint`, `npm test` and `npm run build` must all pass.
+
+`npm run lint` enforces most of the rules above (`eslint.config.js`). When a rule here changes, change it there too. Fix a
+violation rather than disabling the rule; if `eslint-disable` is unavoidable, say why in the same comment.

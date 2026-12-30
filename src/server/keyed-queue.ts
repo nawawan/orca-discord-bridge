@@ -11,7 +11,8 @@ export class KeyedQueue {
     );
     this.tails.set(key, tail);
     // Forget an idle key so the map does not grow with every channel ever seen.
-    tail.then(() => {
+    // void: tail never rejects, because both of its handlers above only return.
+    void tail.then(() => {
       if (this.tails.get(key) === tail) this.tails.delete(key);
     });
     return result;
