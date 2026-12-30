@@ -32,7 +32,10 @@ export class DeliveryLedger {
     if (excess > 0) for (const old of [...this.delivered].slice(0, excess)) this.delivered.delete(old);
   }
 
-  /** The delivery failed: a later catch-up may try again. */
+  /**
+   * The delivery failed: forget the message. That does not schedule another try, but a catch-up that
+   * reads the same history again, after a history error or a lost connection, selects it again.
+   */
   release(id: string): void {
     this.pending.delete(id);
   }

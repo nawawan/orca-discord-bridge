@@ -1,14 +1,20 @@
 import type { Message } from "discord.js";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Gateway, GatewayHandlers } from "../../src/discord/gateway.js";
+import type { History } from "../../src/discord/history.js";
+import type { OrcaCommand, OrcaResult } from "../../src/orca/runner.js";
 import { log } from "../../src/platform/log.js";
 import { createBridge } from "../../src/server/bridge.js";
 import { makeConfig, OWNER, SELF } from "../helpers.js";
 
-const discord = vi.hoisted(() => ({ handlers: undefined as GatewayHandlers | undefined }));
+const discord = vi.hoisted(() => ({
+  handlers: undefined as GatewayHandlers | undefined,
+  history: vi.fn<() => Promise<History>>(),
+}));
+const orca = vi.hoisted(() => ({ run: vi.fn<(cmd: OrcaCommand) => Promise<OrcaResult>>() }));
 
 vi.mock("../../src/discord/gateway.js", () => ({
   createGateway: (handlers: GatewayHandlers): Gateway => {
@@ -17,17 +23,23 @@ vi.mock("../../src/discord/gateway.js", () => ({
       connect: () => Promise.resolve(),
       close: () => Promise.resolve(),
       lastAliveAt: () => Date.now(),
-      history: () => Promise.resolve({ messages: [], channels: 0, warnings: [], errors: [] }),
+      history: discord.history,
     };
   },
 }));
+vi.mock("../../src/orca/runner.js", async (original) => ({
+  ...(await original<typeof import("../../src/orca/runner.js")>()),
+  runOrca: orca.run,
+}));
 
-/** A mention in a thread whose parent cannot be read, which fails after typing started and before the queue. */
-function brokenMention() {
+const CHANNEL = "444444444444444444";
+
+/** A mention in a thread. If its parent cannot be read, it fails after typing started and before the queue. */
+function mention(id: string, isBroken: boolean) {
   const sendTyping = vi.fn(() => Promise.resolve());
   const react = vi.fn(() => Promise.resolve());
   const msg = {
-    id: "900000000000000001",
+    id,
     createdTimestamp: Date.now(),
     createdAt: new Date(),
     content: "private text",
@@ -38,14 +50,15 @@ function brokenMention() {
     reference: null,
     mentions: { users: new Map([[SELF, {}]]), repliedUser: null },
     attachments: new Map(),
-    channelId: "444444444444444444",
+    channelId: CHANNEL,
     channel: {
-      id: "444444444444444444",
+      id: CHANNEL,
       type: 11,
       isThread: () => true,
       isDMBased: () => false,
       get parent() {
-        throw new Error("no parent");
+        if (isBroken) throw new Error("no parent");
+        return null;
       },
       sendTyping,
     },
@@ -57,6 +70,8 @@ function brokenMention() {
 describe("createBridge", () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    discord.history.mockReset().mockResolvedValue({ messages: [], channels: 0, warnings: [], errors: [] });
+    orca.run.mockReset().mockResolvedValue({ ok: true, code: 0, stdout: "{}", stderr: "" });
     vi.spyOn(log, "info").mockImplementation(() => {});
   });
   afterEach(() => {
@@ -71,7 +86,7 @@ describe("createBridge", () => {
     discord.handlers?.connected(false, SELF);
     await vi.advanceTimersByTimeAsync(0);
 
-    const { msg, sendTyping, react } = brokenMention();
+    const { msg, sendTyping, react } = mention("900000000000000001", true);
     discord.handlers?.message(msg, SELF);
     await vi.advanceTimersByTimeAsync(20_000);
     expect(error.mock.calls).toEqual([[`delivery to Orca failed for message ${msg.id}: Error: no parent`]]);
@@ -81,6 +96,34 @@ describe("createBridge", () => {
     discord.handlers?.message(msg, SELF);
     await vi.advanceTimersByTimeAsync(0);
     expect(sendTyping).toHaveBeenCalledTimes(2); // not skipped as already delivered
+    await bridge.stop();
+  });
+
+  it("treats an unexpected error in a missed delivery the same way, and still delivers the other messages", async () => {
+    const error = vi.spyOn(log, "error").mockImplementation(() => {});
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => {});
+    const broken = mention("900000000000000001", true);
+    const good = mention("900000000000000002", false);
+    discord.history.mockResolvedValue({ messages: [broken.msg, good.msg], channels: 1, warnings: [], errors: [] });
+    const dir = mkdtempSync(join(tmpdir(), "odb-"));
+    const lastConnectedAt = new Date(Date.now() - 3_600_000).toISOString();
+    writeFileSync(join(dir, "gateway-state.json"), JSON.stringify({ version: 1, lastConnectedAt, deliveredIds: [] }));
+    const cfg = makeConfig({ stateFile: join(dir, "channel-chats.json"), orca: { channelChats: { [CHANNEL]: "chat-1" } } });
+    const bridge = createBridge({ cfg, env: {}, replyCommand: "reply" });
+
+    discord.handlers?.connected(false, SELF);
+    await vi.advanceTimersByTimeAsync(10 * 60_000); // longer than every history retry
+    expect(error.mock.calls).toEqual([[`delivery to Orca failed for message ${broken.msg.id}: Error: no parent`]]);
+    expect(broken.react.mock.calls).toEqual([["⚠️"]]);
+    expect(broken.sendTyping).toHaveBeenCalledTimes(1);
+    expect(good.react).not.toHaveBeenCalled();
+    expect(orca.run).toHaveBeenCalledTimes(1);
+    expect(warn).not.toHaveBeenCalled();
+    expect(discord.history).toHaveBeenCalledTimes(1);
+
+    discord.handlers?.message(broken.msg, SELF);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(broken.sendTyping).toHaveBeenCalledTimes(2); // the claim was released
     await bridge.stop();
   });
 });
