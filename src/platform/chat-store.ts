@@ -21,7 +21,7 @@ export class ChatStore implements RouteStore {
       text = readFileSync(path, "utf8");
     } catch (err) {
       if (err instanceof Error && "code" in err && err.code === "ENOENT") return {};
-      throw new Error(`cannot read state file ${path}: ${(err as Error).message}`);
+      throw new Error(`cannot read state file ${path}: ${(err as Error).message}`, { cause: err });
     }
     let json: Partial<StateFile> | null;
     try {
