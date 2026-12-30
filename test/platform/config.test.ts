@@ -40,7 +40,7 @@ describe("parseConfig", () => {
   it("notifies about failed turns unless turned off", () => {
     expect(parseConfig({ allowedUserIds: [OWNER] }).notifyOnTurnFailure).toBe(true);
     expect(parseConfig({ allowedUserIds: [OWNER], notifyOnTurnFailure: false }).notifyOnTurnFailure).toBe(false);
-    expect(() => parseConfig({ allowedUserIds: [OWNER], notifyOnTurnFailure: "no" })).toThrow(/notifyOnTurnFailure/);
+    expect(() => parseConfig(wrongFile(`{"allowedUserIds":["${OWNER}"],"notifyOnTurnFailure":"no"}`))).toThrow(/notifyOnTurnFailure/);
   });
   it("expands ~ in stateFile", () => {
     expect(parseConfig({ allowedUserIds: [OWNER], stateFile: "~/x.json" }).stateFile).toBe(`${process.env.HOME}/x.json`);

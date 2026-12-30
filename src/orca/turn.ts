@@ -1,7 +1,7 @@
 import { classifyError, type FailureReason } from "../domain/turn-failure.js";
-import { bareChatId } from "./chats.js";
+import { bareChatId, parseResult } from "./chats.js";
 import type { OrcaConfig } from "./config.js";
-import { describeFailure, type OrcaCommand, type OrcaRunner } from "./runner.js";
+import { describeFailure, type OrcaCommand, type OrcaResponse, type OrcaRunner } from "./runner.js";
 
 /** One `orca agent wait`. A turn stopped at a question is only noticed when the wait runs out, so keep it short. */
 const WAIT_SECONDS = 60;
@@ -12,19 +12,47 @@ const RETRY_MS = 30_000;
 const MAX_UNREADABLE = 10;
 const MAX_FOLLOW_MS = 24 * 60 * 60_000;
 
+/** `orca agent send --json` */
+export type SendResponse = OrcaResponse<{
+  status: "accepted";
+  receipt: { orcaSessionId: string; requestId: string; delivery: "admitted_queued" | "admitted_submitted" };
+}>;
+
+/** `orca agent wait --json` */
+export type WaitResponse = OrcaResponse<WaitResult>;
+export type WaitResult = {
+  requestId: string;
+  /** Missing when Orca has no receipt for the request. */
+  orcaSessionId?: string;
+  status: "done" | "timed_out" | "refused" | "unproven" | "fenced";
+  /** Only when done: whether another message opened the turn. */
+  turn?: "own" | "shared";
+  /** Only when done. */
+  outcome?: "success" | "failure" | "cancellation";
+  /** Only when timed out. */
+  stage?: "queued" | "submitted" | "turn_running";
+  /** Only when timed out while the turn waits for a person. */
+  blockedOn?: "permission" | "question";
+  /** Only when refused, unproven or fenced, e.g. "interrupted". */
+  reason?: string;
+  /** Only when refused, and not always then. */
+  message?: string;
+};
+
+/** `orca agent read --json`, for a chat */
+export type ReadResponse = OrcaResponse<{ orcaSessionId: string; kind: "chat"; entries: ChatEntry[]; limited: boolean }>;
+/** One item of the chat's history. `shortened` is set when Orca cut the entry. */
+export type ChatEntry = { shortened?: boolean } & (
+  | { kind: "message"; role: "user" | "assistant" | "system"; text: string }
+  | { kind: "error"; text: string }
+  | { kind: "tool"; name: string; state: string }
+  | { kind: "approval" | "question"; text: string; pending: boolean }
+);
+
 /** Pick the request id out of `orca agent send --json`. Pure function. */
 export function pickRequestId(stdout: string): string | null {
-  const receipt = parseResult(stdout)?.receipt as { requestId?: unknown } | undefined;
-  return typeof receipt?.requestId === "string" ? receipt.requestId : null;
-}
-
-function parseResult(stdout: string): Record<string, unknown> | null {
-  try {
-    const result = (JSON.parse(stdout) as { result?: unknown } | null)?.result;
-    return typeof result === "object" && result !== null ? (result as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
+  const requestId = parseResult<SendResponse>(stdout)?.receipt?.requestId;
+  return typeof requestId === "string" ? requestId : null;
 }
 
 export type WaitState =
@@ -39,7 +67,7 @@ export type WaitState =
 
 /** Read the output of `orca agent wait --json`, whose exit code is not 0 for most states. Pure function. */
 export function parseWait(stdout: string): WaitState {
-  const r = parseResult(stdout);
+  const r = parseResult<WaitResponse>(stdout);
   const why = [r?.status, r?.outcome ?? r?.reason].filter((v) => typeof v === "string").join(" ");
   switch (r?.status) {
     case "done": {
@@ -65,14 +93,12 @@ export function parseWait(stdout: string): WaitState {
   }
 }
 
-type Entry = { kind?: unknown; role?: unknown; text?: unknown; pending?: unknown };
-
-function parseEntries(stdout: string): Entry[] {
-  const entries = parseResult(stdout)?.entries;
-  return Array.isArray(entries) ? (entries as Entry[]) : [];
+function parseEntries(stdout: string): ChatEntry[] {
+  const entries = parseResult<ReadResponse>(stdout)?.entries;
+  return Array.isArray(entries) ? entries : [];
 }
 
-const textOf = (e: Entry | undefined) => (typeof e?.text === "string" ? e.text : "");
+const textOf = (e: ChatEntry | undefined) => (e && "text" in e && typeof e.text === "string" ? e.text : "");
 
 /**
  * The error that ended the turn of the message containing `marker`, from `orca agent read --json`:
@@ -80,7 +106,7 @@ const textOf = (e: Entry | undefined) => (typeof e?.text === "string" ? e.text :
  */
 export function pickTurnError(stdout: string, marker: string): string {
   const entries = parseEntries(stdout);
-  const isUser = (e: Entry) => e.kind === "message" && e.role === "user";
+  const isUser = (e: ChatEntry) => e.kind === "message" && e.role === "user";
   const start = entries.findIndex((e) => isUser(e) && textOf(e).includes(marker));
   if (start < 0) return "";
   const after = entries.slice(start + 1);

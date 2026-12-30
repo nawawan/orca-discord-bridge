@@ -146,7 +146,7 @@ export function createBridge({ cfg, env, replyCommand }: BridgeOptions): Bridge 
           saveState();
           log.info(`delivered message ${msg.id} to Orca bot "${cfg.orca.bot}"${chatId ? ` chat ${chatId}` : ""} (${target.source})`);
           if (cfg.notifyOnTurnFailure && chatId && res.requestId) {
-            reportTurnFailure(msg, chatId, res.requestId).catch((err: unknown) =>
+            reportTurnFailure(msg, chatId, res.requestId).catch((err: Error) =>
               log.error(`could not report the failed turn for message ${msg.id}:`, err));
           }
         } else {
