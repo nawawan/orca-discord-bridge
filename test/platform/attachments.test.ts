@@ -21,9 +21,9 @@ function makeFile(name: string, size = 3): string {
 }
 
 async function failure(paths: string[]): Promise<string> {
-  const err = await readAttachments(paths).then(() => undefined, (e: unknown) => e);
+  const err = await readAttachments(paths).then(() => undefined, (e: Error) => e);
   expect(err).toBeInstanceOf(AttachmentError);
-  return (err as AttachmentError).message;
+  return err!.message;
 }
 
 describe("readAttachments", () => {

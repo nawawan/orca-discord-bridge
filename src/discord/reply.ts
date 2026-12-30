@@ -1,4 +1,10 @@
-import { REST, Routes, type RESTOptions } from "discord.js";
+import {
+  REST,
+  Routes,
+  type RESTOptions,
+  type RESTPostAPIChannelMessageJSONBody,
+  type RESTPostAPIChannelMessageResult,
+} from "discord.js";
 import type { Attachment } from "../domain/attachment.js";
 
 const SNOWFLAKE = /^\d{15,22}$/;
@@ -55,7 +61,7 @@ export async function postReply(
   }).setToken(token);
   const ids: string[] = [];
   for (const [i, content] of chunks.entries()) {
-    const body: Record<string, unknown> = {
+    const body: RESTPostAPIChannelMessageJSONBody = {
       ...(content && { content }),
       allowed_mentions: { parse: [], replied_user: true },
     };
@@ -64,8 +70,8 @@ export async function postReply(
     const res = (await rest.post(Routes.channelMessages(channelId), {
       body,
       ...(attach.length > 0 && { files: attach.map(({ name, data }) => ({ name, data })) }),
-    })) as { id: string; attachments?: unknown[] };
-    const attached = res.attachments?.length ?? 0;
+    })) as RESTPostAPIChannelMessageResult;
+    const attached = res.attachments.length;
     if (attached < attach.length) {
       throw new Error(`message ${res.id} was posted with only ${attached} of ${attach.length} files`);
     }

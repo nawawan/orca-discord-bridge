@@ -1,3 +1,4 @@
+import type { ResponseLike, RESTOptions, RESTPostAPIChannelMessageJSONBody } from "discord.js";
 import { describe, expect, it } from "vitest";
 import { postReply, splitMessage } from "../../src/discord/reply.js";
 
@@ -21,18 +22,18 @@ describe("postReply", () => {
 
   /** Stands in for Discord: records each request and answers like the API, keeping at most `keep` files. */
   function fakeDiscord({ status = 200, keep = Infinity } = {}) {
-    const posts: { payload: Record<string, unknown>; files: File[] }[] = [];
-    const makeRequest = async (_url: string, init: { body?: unknown }) => {
+    const posts: { payload: RESTPostAPIChannelMessageJSONBody; files: File[] }[] = [];
+    const makeRequest: RESTOptions["makeRequest"] = async (_url, init) => {
       const form = init.body instanceof FormData ? init.body : undefined;
-      const files = [...(form?.entries() ?? [])].flatMap(([key, v]) => (key.startsWith("files[") ? [v as File] : []));
+      const files = form ? [...form.values()].filter((v) => v instanceof File) : [];
       posts.push({ payload: JSON.parse(String(form ? form.get("payload_json") : init.body)), files });
       const body = status === 200
         ? { id: String(posts.length), attachments: files.slice(0, keep).map((f) => ({ filename: f.name })) }
         : { code: 40005, message: "Request entity too large" };
-      return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+      return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }) as ResponseLike;
     };
     const reply = (text: string, files?: Parameters<typeof postReply>[4]) =>
-      postReply("fake-token", CHANNEL, MESSAGE, text, files, { makeRequest: makeRequest as never });
+      postReply("fake-token", CHANNEL, MESSAGE, text, files, { makeRequest });
     return { posts, reply };
   }
 
